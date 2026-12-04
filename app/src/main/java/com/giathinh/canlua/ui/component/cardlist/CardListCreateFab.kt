@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.theme.AppDimensions
 
@@ -36,35 +37,44 @@ fun CardListCreateFab(
     modifier: Modifier = Modifier
 ) {
     val createCardLabel = stringResource(R.string.card_list_create_card_action)
+    val reducedMotion = LocalReducedMotion.current
 
     // Extended FAB có animation spring slide-in/out tự động theo hướng cuộn.
     // ContentDescription đầy đủ hỗ trợ tiếp cận cho người khiếm thị qua TalkBack.
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
+        enter = if (reducedMotion) {
+            androidx.compose.animation.EnterTransition.None
+        } else {
+            fadeIn(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) + slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                initialOffsetY = { it / 2 }
             )
-        ) + slideInVertically(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
-            initialOffsetY = { it / 2 }
-        ),
-        exit = fadeOut(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
+        },
+        exit = if (reducedMotion) {
+            androidx.compose.animation.ExitTransition.None
+        } else {
+            fadeOut(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ) + slideOutVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                targetOffsetY = { it / 2 }
             )
-        ) + slideOutVertically(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium
-            ),
-            targetOffsetY = { it / 2 }
-        ),
+        },
         modifier = modifier
     ) {
         ExtendedFloatingActionButton(

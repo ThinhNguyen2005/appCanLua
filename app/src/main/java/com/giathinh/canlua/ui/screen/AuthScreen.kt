@@ -1,11 +1,15 @@
 package com.giathinh.canlua.ui.screen
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -69,6 +73,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,8 +108,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.giathinh.canlua.R
 import com.giathinh.canlua.auth.GoogleSignInHelper
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.theme.AppDimensions
+import com.giathinh.canlua.ui.util.shake
 import com.giathinh.canlua.ui.viewmodel.AuthUiState
 import com.giathinh.canlua.ui.viewmodel.AuthViewModel
 import com.giathinh.canlua.util.HapticUtil
@@ -406,9 +414,14 @@ private fun AuthEmailForm(
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var otp by rememberSaveable { mutableStateOf("") }
     var isRegister by rememberSaveable { mutableStateOf(false) }
+    var identifierError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+    var otpError by remember { mutableStateOf<String?>(null) }
+    var formShakeTrigger by remember { mutableIntStateOf(0) }
 
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val reducedMotion = LocalReducedMotion.current
 
     // Đọc chuỗi qua stringResource ở tầng Composable thay vì gọi context.getString()
     val errorOtpLengthMsg = stringResource(R.string.auth_error_otp_length)
@@ -420,56 +433,82 @@ private fun AuthEmailForm(
     val isPhoneMode = remember(identifier) { viewModel.looksLikePhone(identifier) }
     val showOtpField = uiState.verificationId != null
 
+    LaunchedEffect(passwordState) {
+        snapshotFlow { passwordState.text.length }
+            .distinctUntilChanged()
+            .collect { len ->
+                if (len >= MIN_PASSWORD_LENGTH) passwordError = null
+            }
+    }
+
     val submitAction: () -> Unit = {
         focusManager.clearFocus()
-        HapticUtil.tick(context)
         val idTrim = identifier.trim()
         val passwordTrim = passwordState.text.toString()
 
         if (isPhoneMode) {
             if (showOtpField) {
                 if (otp.length < OTP_LENGTH) {
-                    scope.launch { snackbarHostState.showSnackbar(errorOtpLengthMsg) }
+                    otpError = errorOtpLengthMsg
+                    formShakeTrigger++
+                    HapticUtil.error(context)
                 } else {
+                    otpError = null
+                    HapticUtil.tick(context)
                     viewModel.verifyOtp(otp)
                 }
             } else {
                 if (activity == null) {
                     scope.launch { snackbarHostState.showSnackbar(errorContextMsg) }
                 } else {
+                    identifierError = null
+                    HapticUtil.tick(context)
                     viewModel.sendOtp(activity, idTrim)
                 }
             }
         } else {
-            val validationErrorMsg = validateAuthForm(
-                email = idTrim,
-                password = passwordTrim,
-                errorIdentifierRequired = errorIdentifierRequiredMsg,
-                errorEmailInvalid = errorEmailInvalidMsg,
-                errorPasswordLength = errorPasswordLengthMsg
-            )
-            if (validationErrorMsg != null) {
-                scope.launch { snackbarHostState.showSnackbar(validationErrorMsg) }
-            } else if (isRegister) {
-                viewModel.registerEmail(
-                    email = idTrim,
-                    password = passwordTrim,
-                    name = "",
-                    phone = "",
-                    region = "",
-                    role = DEFAULT_ROLE_FARMER,
-                    cccd = "",
-                    username = ""
-                )
+            val emailValidErr = when {
+                idTrim.isBlank() -> errorIdentifierRequiredMsg
+                !EMAIL_REGEX.matches(idTrim) -> errorEmailInvalidMsg
+                else -> null
+            }
+            val passwordValidErr = if (passwordTrim.length < MIN_PASSWORD_LENGTH) {
+                errorPasswordLengthMsg
             } else {
-                viewModel.signInEmail(idTrim, passwordTrim)
+                null
+            }
+            identifierError = emailValidErr
+            passwordError = passwordValidErr
+
+            if (emailValidErr != null || passwordValidErr != null) {
+                formShakeTrigger++
+                HapticUtil.error(context)
+            } else {
+                HapticUtil.tick(context)
+                if (isRegister) {
+                    viewModel.registerEmail(
+                        email = idTrim,
+                        password = passwordTrim,
+                        name = "",
+                        phone = "",
+                        region = "",
+                        role = DEFAULT_ROLE_FARMER,
+                        cccd = "",
+                        username = ""
+                    )
+                } else {
+                    viewModel.signInEmail(idTrim, passwordTrim)
+                }
             }
         }
     }
 
     OutlinedTextField(
         value = identifier,
-        onValueChange = { identifier = it },
+        onValueChange = {
+            identifier = it
+            identifierError = null
+        },
         placeholder = {
             Text(
                 text = if (isPhoneMode) stringResource(R.string.auth_phone_placeholder)
@@ -483,9 +522,12 @@ private fun AuthEmailForm(
                 contentDescription = null
             )
         },
+        isError = identifierError != null,
+        supportingText = identifierError?.let { msg -> { Text(msg) } },
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = AppDimensions.InputFieldMinHeight)
+            .shake(if (identifierError != null) formShakeTrigger else 0)
             .semantics {
                 contentType = if (isPhoneMode) ContentType.PhoneNumber else ContentType.EmailAddress
             },
@@ -533,11 +575,16 @@ private fun AuthEmailForm(
                             } else {
                                 Icons.Outlined.Visibility
                             },
-                            contentDescription = null,
+                            contentDescription = stringResource(
+                                if (passwordVisible) R.string.auth_toggle_password_hide
+                                else R.string.auth_toggle_password_show
+                            ),
                             tint = AppColors.TextSecondary
                         )
                     }
                 },
+                isError = passwordError != null,
+                supportingText = passwordError?.let { msg -> { Text(msg) } },
                 textObfuscationMode = if (passwordVisible) {
                     TextObfuscationMode.Visible
                 } else {
@@ -546,6 +593,7 @@ private fun AuthEmailForm(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = AppDimensions.InputFieldMinHeight)
+                    .shake(if (passwordError != null) formShakeTrigger else 0)
                     .semantics {
                         contentType = if (isRegister) ContentType.NewPassword else ContentType.Password
                     },
@@ -582,12 +630,22 @@ private fun AuthEmailForm(
                 otp = otp,
                 onOtpChange = { newOtp ->
                     otp = newOtp
+                    otpError = null
                     if (newOtp.length == OTP_LENGTH) {
                         focusManager.clearFocus()
                         viewModel.verifyOtp(newOtp)
                     }
                 }
             )
+            otpError?.let { err ->
+                Spacer(modifier = Modifier.height(AppDimensions.SpacingXxs))
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.Error,
+                    modifier = Modifier.shake(formShakeTrigger)
+                )
+            }
         }
     }
 
@@ -672,16 +730,30 @@ private fun AuthEmailForm(
                 strokeWidth = 2.dp
             )
         } else {
-            Text(
-                text = when {
-                    isPhoneMode && showOtpField -> stringResource(R.string.auth_confirm_otp)
-                    isPhoneMode -> stringResource(R.string.auth_send_otp)
-                    isRegister -> stringResource(R.string.auth_register)
-                    else -> stringResource(R.string.auth_login)
+            val ctaLabel = when {
+                isPhoneMode && showOtpField -> stringResource(R.string.auth_confirm_otp)
+                isPhoneMode -> stringResource(R.string.auth_send_otp)
+                isRegister -> stringResource(R.string.auth_register)
+                else -> stringResource(R.string.auth_login)
+            }
+            AnimatedContent(
+                targetState = ctaLabel,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        EnterTransition.None.togetherWith(ExitTransition.None)
+                    } else {
+                        fadeIn(androidx.compose.animation.core.tween(AppMotion.DURATION_SHORT_MS))
+                            .togetherWith(fadeOut(androidx.compose.animation.core.tween(AppMotion.DURATION_MICRO_MS)))
+                    }
                 },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+                label = "auth_cta_label"
+            ) { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -776,19 +848,6 @@ private fun OtpSixDigitField(
             }
         }
     )
-}
-
-private fun validateAuthForm(
-    email: String,
-    password: String,
-    errorIdentifierRequired: String,
-    errorEmailInvalid: String,
-    errorPasswordLength: String
-): String? {
-    if (email.isBlank()) return errorIdentifierRequired
-    if (!email.matches(EMAIL_REGEX)) return errorEmailInvalid
-    if (password.length < MIN_PASSWORD_LENGTH) return errorPasswordLength
-    return null
 }
 
 @Composable

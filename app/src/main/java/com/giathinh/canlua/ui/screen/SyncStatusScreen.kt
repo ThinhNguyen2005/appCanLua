@@ -1,6 +1,16 @@
 package com.giathinh.canlua.ui.screen
 
 import com.giathinh.canlua.R
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,11 +21,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudDone
@@ -40,8 +53,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.giathinh.canlua.repository.BackupStatus
 import com.giathinh.canlua.repository.SyncStatus
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.viewmodel.SyncViewModel
 import com.giathinh.canlua.util.HapticUtil
@@ -75,6 +95,31 @@ fun SyncStatusScreen(
     val backupStatus by viewModel.backupStatus.collectAsStateWithLifecycle()
     val lastBackupTime by viewModel.lastBackupTime.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val reducedMotion = LocalReducedMotion.current
+
+    var prevSyncStatus by remember { mutableStateOf(syncStatus) }
+    LaunchedEffect(syncStatus) {
+        if (prevSyncStatus is SyncStatus.Syncing) {
+            when (syncStatus) {
+                is SyncStatus.Success -> HapticUtil.confirm(context)
+                is SyncStatus.Error -> HapticUtil.error(context)
+                else -> Unit
+            }
+        }
+        prevSyncStatus = syncStatus
+    }
+
+    var prevBackupStatus by remember { mutableStateOf(backupStatus) }
+    LaunchedEffect(backupStatus) {
+        if (prevBackupStatus is BackupStatus.BackingUp) {
+            when (backupStatus) {
+                is BackupStatus.Success -> HapticUtil.confirm(context)
+                is BackupStatus.Error -> HapticUtil.error(context)
+                else -> Unit
+            }
+        }
+        prevBackupStatus = backupStatus
+    }
 
     Scaffold(
         topBar = {
@@ -90,7 +135,7 @@ fun SyncStatusScreen(
                 navigationIcon = {
                     IconButton(onClick = {
                         HapticUtil.tick(context)
-                        navController.popBackStack()
+                        navController.safePopBackStack()
                     }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -113,17 +158,34 @@ fun SyncStatusScreen(
                 .fillMaxSize()
                 .background(AppColors.Surface)
                 .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Status Card
-            val (cardBg, iconBg, contentColor) = when (syncStatus) {
+            val (targetCardBg, targetIconBg, targetContentColor) = when (syncStatus) {
                 is SyncStatus.Success -> Triple(AppColors.GreenSurface, AppColors.GreenPrimary.copy(alpha = 0.15f), AppColors.GreenPrimary)
                 is SyncStatus.Error -> Triple(AppColors.Error.copy(alpha = 0.1f), AppColors.Error.copy(alpha = 0.2f), AppColors.Error)
                 is SyncStatus.Syncing -> Triple(AppColors.BlueSurface, AppColors.Blue.copy(alpha = 0.2f), AppColors.Blue)
                 else -> Triple(AppColors.SurfaceContainer, AppColors.Divider, AppColors.TextSecondary)
             }
+            val cardBg by animateColorAsState(
+                targetValue = targetCardBg,
+                animationSpec = AppMotion.standardTween(AppMotion.DURATION_MEDIUM_MS, reducedMotion),
+                label = "sync_card_bg"
+            )
+            val iconBg by animateColorAsState(
+                targetValue = targetIconBg,
+                animationSpec = AppMotion.standardTween(AppMotion.DURATION_MEDIUM_MS, reducedMotion),
+                label = "sync_icon_bg"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = targetContentColor,
+                animationSpec = AppMotion.standardTween(AppMotion.DURATION_MEDIUM_MS, reducedMotion),
+                label = "sync_content_color"
+            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -145,17 +207,31 @@ fun SyncStatusScreen(
                             .background(iconBg),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = when (syncStatus) {
-                                is SyncStatus.Success -> Icons.Default.CloudDone
-                                is SyncStatus.Error -> Icons.Default.Error
-                                is SyncStatus.Syncing -> Icons.Default.CloudSync
-                                else -> Icons.Default.CloudOff
+                        AnimatedContent(
+                            targetState = syncStatus::class,
+                            transitionSpec = {
+                                if (reducedMotion) {
+                                    EnterTransition.None.togetherWith(ExitTransition.None)
+                                } else {
+                                    (fadeIn(tween(AppMotion.DURATION_SHORT_MS)) + scaleIn(initialScale = 0.85f))
+                                        .togetherWith(fadeOut(tween(AppMotion.DURATION_MICRO_MS)) + scaleOut(targetScale = 0.85f))
+                                }
                             },
-                            contentDescription = null,
-                            modifier = Modifier.size(44.dp),
-                            tint = contentColor
-                        )
+                            label = "sync_status_icon"
+                        ) { statusClass ->
+                            val iconVector = when (statusClass) {
+                                SyncStatus.Success::class -> Icons.Default.CloudDone
+                                SyncStatus.Error::class -> Icons.Default.Error
+                                SyncStatus.Syncing::class -> Icons.Default.CloudSync
+                                else -> Icons.Default.CloudOff
+                            }
+                            Icon(
+                                imageVector = iconVector,
+                                contentDescription = null,
+                                modifier = Modifier.size(44.dp),
+                                tint = contentColor
+                            )
+                        }
                     }
 
                     Text(
@@ -251,14 +327,14 @@ fun SyncStatusScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Sao lưu dữ liệu đám mây",
+                                text = stringResource(R.string.sync_backup_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = AppColors.TextPrimary
                             )
                         }
 
-                        if (backupStatus is com.giathinh.canlua.repository.BackupStatus.BackingUp) {
+                        if (backupStatus is BackupStatus.BackingUp) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 color = AppColors.GreenPrimary,
@@ -267,22 +343,22 @@ fun SyncStatusScreen(
                         }
                     }
 
-                    val backupMessage = when (backupStatus) {
-                        is com.giathinh.canlua.repository.BackupStatus.Success -> "Đã sao lưu cơ sở dữ liệu lên Cloud Storage an toàn."
-                        is com.giathinh.canlua.repository.BackupStatus.Error -> "Lỗi sao lưu: ${(backupStatus as com.giathinh.canlua.repository.BackupStatus.Error).message}"
-                        is com.giathinh.canlua.repository.BackupStatus.BackingUp -> "Đang đóng gói và tải dữ liệu lên đám mây..."
-                        else -> "Tạo bản sao lưu nén của cơ sở dữ liệu lên Firebase Storage phòng trường hợp đổi máy."
+                    val backupMessage = when (val status = backupStatus) {
+                        is BackupStatus.Success -> stringResource(R.string.sync_backup_status_success)
+                        is BackupStatus.Error -> stringResource(R.string.sync_backup_status_error, status.message)
+                        is BackupStatus.BackingUp -> stringResource(R.string.sync_backup_status_in_progress)
+                        else -> stringResource(R.string.sync_backup_status_idle)
                     }
                     Text(
                         text = backupMessage,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (backupStatus is com.giathinh.canlua.repository.BackupStatus.Error) AppColors.Error else AppColors.TextSecondary
+                        color = if (backupStatus is BackupStatus.Error) AppColors.Error else AppColors.TextSecondary
                     )
 
                     lastBackupTime?.let { time ->
                         val dateFormat = remember { SimpleDateFormat("HH:mm:ss dd/MM/yyyy", Locale.getDefault()) }
                         Text(
-                            text = "Lần sao lưu gần nhất: ${dateFormat.format(Date(time))}",
+                            text = stringResource(R.string.sync_backup_last_time, dateFormat.format(Date(time))),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppColors.TextHint
                         )
@@ -293,7 +369,7 @@ fun SyncStatusScreen(
                             HapticUtil.tick(context)
                             viewModel.backupNow()
                         },
-                        enabled = backupStatus !is com.giathinh.canlua.repository.BackupStatus.BackingUp,
+                        enabled = backupStatus !is BackupStatus.BackingUp,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.GreenPrimary)
@@ -305,7 +381,7 @@ fun SyncStatusScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Sao lưu ngay lên đám mây",
+                            text = stringResource(R.string.sync_backup_btn_action),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )

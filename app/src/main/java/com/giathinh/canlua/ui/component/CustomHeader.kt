@@ -1,5 +1,14 @@
 package com.giathinh.canlua.ui.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +45,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.giathinh.canlua.R
 import com.giathinh.canlua.data.model.Card
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import java.text.NumberFormat
 import java.util.Locale
@@ -143,24 +154,38 @@ fun CustomHeader(
                     )
                 }
 
+                val reducedMotion = LocalReducedMotion.current
                 IconButton(
                     onClick = onToggleLock,
                     modifier = Modifier.size(48.dp)
                 ) {
-                    if (card.isLocked) {
-                        Icon(
-                            Icons.Default.Lock,
-                            contentDescription = stringResource(R.string.header_unlock_card_content),
-                            tint = AppColors.GoldAccent,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    } else {
-                        Icon(
-                            Icons.Default.LockOpen,
-                            contentDescription = stringResource(R.string.header_lock_card_content),
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(22.dp)
-                        )
+                    AnimatedContent(
+                        targetState = card.isLocked,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                EnterTransition.None.togetherWith(ExitTransition.None)
+                            } else {
+                                (fadeIn(tween(AppMotion.DURATION_SHORT_MS)) + scaleIn(initialScale = 0.8f))
+                                    .togetherWith(fadeOut(tween(AppMotion.DURATION_MICRO_MS)) + scaleOut(targetScale = 0.8f))
+                            }
+                        },
+                        label = "header_lock_icon"
+                    ) { locked ->
+                        if (locked) {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = stringResource(R.string.header_unlock_card_content),
+                                tint = AppColors.GoldAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.LockOpen,
+                                contentDescription = stringResource(R.string.header_lock_card_content),
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
 

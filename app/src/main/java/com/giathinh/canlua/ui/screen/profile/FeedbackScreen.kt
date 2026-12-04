@@ -2,7 +2,13 @@ package com.giathinh.canlua.ui.screen.profile
 
 import com.giathinh.canlua.R
 
-import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,8 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +42,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.giathinh.canlua.data.firestore.FirestoreFeedback
 import com.giathinh.canlua.ui.feedback.LocalAppToast
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
+import com.giathinh.canlua.ui.util.shake
 import com.giathinh.canlua.ui.viewmodel.FeedbackViewModel
 import com.giathinh.canlua.util.HapticUtil
 import com.giathinh.canlua.util.TrackScreenRender
@@ -55,8 +67,30 @@ fun FeedbackScreen(
 
     val feedbacks by viewModel.feedbacks.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val reducedMotion = LocalReducedMotion.current
 
-    var inputText by remember { mutableStateOf("") }
+    var inputText by rememberSaveable { mutableStateOf("") }
+    var inputShakeTrigger by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(uiState.error) {
+        if (uiState.error != null) {
+            inputShakeTrigger++
+            HapticUtil.error(context)
+        }
+    }
+
+    val sendFeedbackAction: () -> Unit = {
+        if (inputText.isNotBlank() && !uiState.isSending) {
+            HapticUtil.tick(context)
+            val textToSend = inputText
+            viewModel.sendFeedback(textToSend) {
+                inputText = ""
+                focusManager.clearFocus()
+                HapticUtil.confirm(context)
+                appToast.success(context.getString(R.string.feedback_toast_success))
+            }
+        }
+    }
 
     // Đánh dấu các tin nhắn đã đọc ngay khi vào màn hình
     LaunchedEffect(Unit) {
@@ -84,7 +118,7 @@ fun FeedbackScreen(
                 navigationIcon = {
                     IconButton(onClick = {
                         HapticUtil.tick(context)
-                        navController.popBackStack()
+                        navController.safePopBackStack()
                     }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -157,13 +191,17 @@ fun FeedbackScreen(
                         feedbacks.forEach { feedback ->
                             // 1. Bong bóng chat của User (gửi đi)
                             item(key = "${feedback.id}_user") {
-                                UserFeedbackBubble(feedback = feedback)
+                                Box(modifier = Modifier.animateItem()) {
+                                    UserFeedbackBubble(feedback = feedback)
+                                }
                             }
-                            
+
                             // 2. Bong bóng chat của Admin (trả lời - nếu có)
                             if (feedback.replyText != null) {
                                 item(key = "${feedback.id}_admin") {
-                                    AdminReplyBubble(feedback = feedback)
+                                    Box(modifier = Modifier.animateItem()) {
+                                        AdminReplyBubble(feedback = feedback)
+                                    }
                                 }
                             }
                         }
@@ -171,93 +209,173 @@ fun FeedbackScreen(
                 }
             }
 
-            // Thanh nhập tin nhắn ở dưới cùng
-            Surface(
-                tonalElevation = 2.dp,
-                color = AppColors.CardBg,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .navigationBarsPadding()
-                        .imePadding(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.feedback_placeholder),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = AppColors.TextHint
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        maxLines = 4,
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Send
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (inputText.isNotBlank() && !uiState.isSending) {
-                                    HapticUtil.tick(context)
-                                    val textToSend = inputText
-                                    viewModel.sendFeedback(textToSend) {
-                                        inputText = ""
-                                        focusManager.clearFocus()
-                                        appToast.success(context.getString(R.string.feedback_toast_success))
-                                    }
-                                }
-                            }
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AppColors.GreenPrimary,
-                            unfocusedBorderColor = AppColors.Divider
-                        )
-                    )
+            FeedbackErrorBanner(
+                error = uiState.error,
+                canRetry = uiState.error != FeedbackViewModel.ERROR_EMPTY_INPUT && inputText.isNotBlank(),
+                reducedMotion = reducedMotion,
+                onRetry = sendFeedbackAction,
+                onDismiss = viewModel::clearError
+            )
 
-                    IconButton(
-                        onClick = {
-                            if (inputText.isNotBlank() && !uiState.isSending) {
-                                HapticUtil.tick(context)
-                                val textToSend = inputText
-                                viewModel.sendFeedback(textToSend) {
-                                    inputText = ""
-                                    focusManager.clearFocus()
-                                    appToast.success(context.getString(R.string.feedback_toast_success))
-                                }
-                            }
-                        },
-                        enabled = inputText.isNotBlank() && !uiState.isSending,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (inputText.isNotBlank() && !uiState.isSending) AppColors.GreenPrimary 
-                                else AppColors.Divider.copy(alpha = 0.5f)
-                            )
-                    ) {
-                        if (uiState.isSending) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = stringResource(R.string.feedback_btn_send),
-                                tint = if (inputText.isNotBlank()) Color.White else AppColors.TextHint
-                            )
-                        }
-                    }
+            FeedbackInputBar(
+                inputText = inputText,
+                isSending = uiState.isSending,
+                hasError = uiState.error != null,
+                shakeTrigger = inputShakeTrigger,
+                onInputChange = {
+                    inputText = it
+                    if (uiState.error != null) viewModel.clearError()
+                },
+                onSend = sendFeedbackAction
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeedbackErrorBanner(
+    error: String?,
+    canRetry: Boolean,
+    reducedMotion: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = error != null,
+        modifier = modifier,
+        enter = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+        exit = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically()
+    ) {
+        val resolvedError = when (error) {
+            FeedbackViewModel.ERROR_EMPTY_INPUT -> stringResource(R.string.feedback_toast_empty)
+            FeedbackViewModel.ERROR_SEND_FAILED, null, "" -> stringResource(R.string.feedback_error_send_failed)
+            else -> error
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.errorContainer)
+                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = resolvedError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+            if (canRetry) {
+                TextButton(
+                    onClick = onRetry,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_retry),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.popover_close),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackInputBar(
+    inputText: String,
+    isSending: Boolean,
+    hasError: Boolean,
+    shakeTrigger: Int,
+    onInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        tonalElevation = 2.dp,
+        color = AppColors.CardBg,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .navigationBarsPadding()
+                .imePadding(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = inputText,
+                onValueChange = onInputChange,
+                placeholder = {
+                    Text(
+                        stringResource(R.string.feedback_placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AppColors.TextHint
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+                    .shake(if (hasError) shakeTrigger else 0),
+                shape = RoundedCornerShape(24.dp),
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Send
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = { onSend() }
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AppColors.GreenPrimary,
+                    unfocusedBorderColor = AppColors.Divider
+                )
+            )
+
+            IconButton(
+                onClick = onSend,
+                enabled = inputText.isNotBlank() && !isSending,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (inputText.isNotBlank() && !isSending) AppColors.GreenPrimary
+                        else AppColors.Divider.copy(alpha = 0.5f)
+                    )
+            ) {
+                if (isSending) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = stringResource(R.string.feedback_btn_send),
+                        tint = if (inputText.isNotBlank()) Color.White else AppColors.TextHint
+                    )
                 }
             }
         }

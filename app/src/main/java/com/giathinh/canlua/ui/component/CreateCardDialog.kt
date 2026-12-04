@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -102,6 +101,7 @@ import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ui.feedback.LocalAppToast
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.util.shake
 import com.giathinh.canlua.util.HapticUtil
@@ -141,6 +141,7 @@ fun CreateCardBottomSheet(
     mode: CreateCardMode = CreateCardMode.FARMER
 ) {
     val context = LocalContext.current
+    val appToast = LocalAppToast.current
     val contactsPermissionDeniedMsg = stringResource(R.string.create_card_contacts_permission_denied)
     val ownerLabel = if (mode == CreateCardMode.FARMER) {
         stringResource(R.string.role_farmer)
@@ -181,11 +182,7 @@ fun CreateCardBottomSheet(
             recordLocation = true
         } else {
             recordLocation = false
-            Toast.makeText(
-                context,
-                context.getString(R.string.card_detail_location_denied),
-                Toast.LENGTH_SHORT
-            ).show()
+            appToast.warning(context.getString(R.string.card_detail_location_denied))
         }
     }
 
@@ -205,7 +202,7 @@ fun CreateCardBottomSheet(
         if (isGranted) {
             contactPickerLauncher.launch(null)
         } else {
-            Toast.makeText(context, contactsPermissionDeniedMsg, Toast.LENGTH_LONG).show()
+            appToast.warning(contactsPermissionDeniedMsg)
         }
     }
 

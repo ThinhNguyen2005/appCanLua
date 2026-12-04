@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 
 const val SHIMMER_DURATION = 1400
@@ -42,6 +43,7 @@ val LocalShimmerProgress = androidx.compose.runtime.compositionLocalOf<Float?> {
  */
 @Composable
 fun rememberShimmerProgress(durationMillis: Int = SHIMMER_DURATION): Float {
+    if (LocalReducedMotion.current) return 0.5f
     val transition = rememberInfiniteTransition(label = "shimmer")
     return transition.animateFloat(
         initialValue = -0.5f,

@@ -2,9 +2,15 @@ package com.giathinh.canlua.ui.component.market
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -64,6 +70,8 @@ import com.giathinh.canlua.R
 import com.giathinh.canlua.data.model.NewsArticle
 import com.giathinh.canlua.data.model.NewsTopic
 import com.giathinh.canlua.ui.component.shimmer
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.theme.AppDimensions
 import com.giathinh.canlua.util.CustomTabsLauncher
@@ -145,7 +153,12 @@ fun NewsSection(
                 if (articles.isEmpty()) {
                     EmptyState(onRefresh = onRefresh)
                 } else {
-                    Column {
+                    val reducedMotion = LocalReducedMotion.current
+                    Column(
+                        modifier = Modifier.animateContentSize(
+                            animationSpec = AppMotion.spatialSpring(reducedMotion)
+                        )
+                    ) {
                         val displayCount = if (isExpanded) 20 else 10
                         articles.take(displayCount).forEachIndexed { index, article ->
                             NewsCard(article = article)
@@ -197,11 +210,20 @@ fun NewsSection(
 @Composable
 private fun RefreshButton(isRefreshing: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
-    val rotation by animateFloatAsState(
-        targetValue = if (isRefreshing) 360f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "refreshRotation"
-    )
+    val reducedMotion = LocalReducedMotion.current
+    val rotation = if (isRefreshing && !reducedMotion) {
+        rememberInfiniteTransition(label = "news_refresh_spin").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "refreshRotation"
+        ).value
+    } else {
+        0f
+    }
     IconButton(
         onClick = {
             HapticUtil.tick(context)
