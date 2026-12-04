@@ -105,7 +105,6 @@ import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.ui.component.market.NativeAdCard
 import com.giathinh.canlua.ui.component.market.NativeAdStyle
 import com.giathinh.canlua.ui.component.market.NewsSection
-import com.giathinh.canlua.ui.component.market.PriceTrendChart
 import com.giathinh.canlua.ui.component.market.RicePriceCard
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.util.BottomBarVisibility
@@ -169,9 +168,6 @@ fun MarketScreenContent(
     val prices by viewModel.prices.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val refreshError by viewModel.refreshError.collectAsStateWithLifecycle()
-    val selectedVariety by viewModel.selectedVariety.collectAsStateWithLifecycle()
-    val timeRangeDays by viewModel.timeRangeDays.collectAsStateWithLifecycle()
-    val history by viewModel.history.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
@@ -197,10 +193,6 @@ fun MarketScreenContent(
     val screenContext = LocalContext.current
     val interstitialAdManager = LocalInterstitialAdManager.current
 
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-    )
     val editorSheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
@@ -340,7 +332,6 @@ fun MarketScreenContent(
                 }
             }
             val onSelectTrend = remember { viewModel::setTrendFilter }
-            val onSelectVariety = remember { viewModel::selectVariety }
             val onFilterVariety = remember { viewModel::setVarietyFilter }
             val onClearFilters = remember { viewModel::clearFilters }
             val onEditBid = remember {
@@ -383,7 +374,6 @@ fun MarketScreenContent(
                         bottomPadding = bottomContentPadding,
                         onRefresh = onRefreshPrices,
                         onSelectTrend = onSelectTrend,
-                        onSelectVariety = onSelectVariety,
                         onFilterVariety = onFilterVariety,
                         onClearFilters = onClearFilters,
                         onEditBid = onEditBid,
@@ -395,42 +385,6 @@ fun MarketScreenContent(
                         onUpgrade = onUpgradeClick
                     )
                 }
-            }
-        }
-    }
-
-    if (selectedVariety != null) {
-        ModalBottomSheet(
-            onDismissRequest = {
-                viewModel.selectVariety(null)
-                interstitialAdManager?.maybeShow(
-                    context = screenContext,
-                    trigger = InterstitialTrigger.MARKET_CHART_CLOSED,
-                    isTrader = isTrader
-                )
-            },
-            sheetState = sheetState,
-            containerColor = AppColors.Surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                Text(
-                    text = selectedVariety ?: "",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = AppColors.TextPrimary,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 16.dp)
-                )
-                PriceTrendChart(
-                    points = history,
-                    timeRangeDays = timeRangeDays,
-                    onTimeRangeChange = { viewModel.setTimeRange(it) }
-                )
             }
         }
     }
@@ -634,7 +588,6 @@ private fun PricesPage(
     bottomPadding: androidx.compose.ui.unit.Dp,
     onRefresh: () -> Unit,
     onSelectTrend: (String?) -> Unit,
-    onSelectVariety: (String?) -> Unit,
     onFilterVariety: (String?) -> Unit = {},
     onClearFilters: () -> Unit = {},
     onEditBid: (FirestoreRicePrice) -> Unit,
@@ -729,8 +682,7 @@ private fun PricesPage(
                 ricePriceCardsWithOptionalAd(
                     prices = prices,
                     adAnchorIndex = priceAdAnchorIndex,
-                    loadedPriceAd = loadedPriceAd,
-                    onSelectVariety = onSelectVariety
+                    loadedPriceAd = loadedPriceAd
                 )
             }
 
@@ -767,8 +719,7 @@ private fun LazyListScope.roleMarketNoticeItem(
 private fun LazyListScope.ricePriceCardsWithOptionalAd(
     prices: List<com.giathinh.canlua.data.model.RicePrice>,
     adAnchorIndex: Int?,
-    loadedPriceAd: NativeAd?,
-    onSelectVariety: (String?) -> Unit
+    loadedPriceAd: NativeAd?
 ) {
     val priceSlices = if (adAnchorIndex != null) {
         listOf(
@@ -783,7 +734,6 @@ private fun LazyListScope.ricePriceCardsWithOptionalAd(
             items(slice, key = { it.id }) { price ->
                 RicePriceCard(
                     price = price,
-                    onClick = { onSelectVariety(price.variety) },
                     modifier = Modifier.animateItem()
                 )
             }

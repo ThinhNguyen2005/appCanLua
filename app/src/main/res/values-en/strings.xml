@@ -1057,8 +1057,8 @@
     <string name="market_notice_trader_post_bid_desc">Share today\'s offer so nearby farmers can reach out to sell rice.</string>
     <string name="market_notice_trader_post_bid_cta">Post Price</string>
     <string name="market_notice_trader_bids_active">Your buying offers are live · Go ad-free with Premium</string>
-    <string name="market_notice_farmer_rising">%1$d rice varieties are trending up — tap a card to view its chart</string>
-    <string name="market_notice_farmer_tip">Tap any rice variety to inspect 7–30 day price trends</string>
+    <string name="market_notice_farmer_rising">%1$d rice varieties are trending up today</string>
+    <string name="market_notice_farmer_tip">Pull down to refresh today\'s latest rice prices</string>
     <string name="market_notice_premium_cta">Upgrade</string>
     <string name="market_notice_dismiss">Dismiss notice</string>
     <string name="trader_tx_unpaid_notice">%1$d slips have an unpaid balance — Tap to filter unpaid slips</string>

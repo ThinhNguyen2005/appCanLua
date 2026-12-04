@@ -1054,8 +1054,8 @@
     <string name="market_notice_trader_post_bid_desc">ធ្វើបច្ចុប្បន្នភាពតម្លៃថ្ងៃនេះ ដើម្បីឱ្យកសិករនៅជិតងាយស្រួលទាក់ទងលក់ស្រូវ។</string>
     <string name="market_notice_trader_post_bid_cta">បង្ហោះតម្លៃ</string>
     <string name="market_notice_trader_bids_active">តម្លៃទិញរបស់អ្នកកំពុងបង្ហាញ · ដកពាណិជ្ជកម្មជាមួយ Premium</string>
-    <string name="market_notice_farmer_rising">ពូជស្រូវ %1$d កំពុងមាននិន្នាការឡើងថ្លៃ — ចុចលើកាតដើម្បីមើលក្រាហ្វ</string>
-    <string name="market_notice_farmer_tip">ចុចលើពូជស្រូវនីមួយៗដើម្បីមើលក្រាហ្វតម្លៃ 7–30 ថ្ងៃ</string>
+    <string name="market_notice_farmer_rising">ពូជស្រូវ %1$d កំពុងមាននិន្នាការឡើងថ្លៃថ្ងៃនេះ</string>
+    <string name="market_notice_farmer_tip">ទាញចុះក្រោមដើម្បីធ្វើបច្ចុប្បន្នភាពតម្លៃស្រូវថ្មីបំផុតថ្ងៃនេះ</string>
     <string name="market_notice_premium_cta">ដំឡើង</string>
     <string name="market_notice_dismiss">លាក់ការជូនដំណឹង</string>
     <string name="trader_tx_unpaid_notice">នៅសល់ %1$d ប័ណ្ណមិនទាន់ទូទាត់គ្រប់ — ចុចដើម្បីត្រងប័ណ្ណជំពាក់</string>
