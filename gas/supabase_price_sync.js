@@ -8,6 +8,7 @@ var CONFIG = {
 };
 
 var COL = {
+  UPDATED_AT: 0,
   VARIETY: 1,
   PRICE_MIN: 2,
   PRICE_MAX: 3,
@@ -71,6 +72,44 @@ function parsePrice_(value) {
   return isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+function parseTrend_(value) {
+  var raw = String(value || "").trim().toUpperCase();
+  if (!raw) return "STABLE";
+  if (raw === "UP" || raw.indexOf("TĂNG") !== -1 || /^TANG\b/.test(raw)) return "UP";
+  if (raw === "DOWN" || raw.indexOf("GIẢM") !== -1 || /^GIAM\b/.test(raw)) return "DOWN";
+  return "STABLE";
+}
+
+function parseUpdatedAt_(value, fallbackMs) {
+  if (Object.prototype.toString.call(value) === "[object Date]") {
+    var ms = value.getTime();
+    return isFinite(ms) && ms > 0 ? ms : fallbackMs;
+  }
+  if (typeof value === "number" && isFinite(value) && value > 1e11) {
+    return Math.floor(value);
+  }
+  if (typeof value === "string") {
+    var trimmed = value.trim();
+    if (!trimmed) return fallbackMs;
+    var vnMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (vnMatch) {
+      var dd = Number(vnMatch[1]);
+      var mm = Number(vnMatch[2]);
+      var yyyy = Number(vnMatch[3]);
+      var hh = vnMatch[4] ? Number(vnMatch[4]) : 0;
+      var mi = vnMatch[5] ? Number(vnMatch[5]) : 0;
+      var ss = vnMatch[6] ? Number(vnMatch[6]) : 0;
+      if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 && hh <= 23 && mi <= 59 && ss <= 59) {
+        var vnDate = Date.UTC(yyyy, mm - 1, dd, hh - 7, mi, ss);
+        if (isFinite(vnDate) && vnDate > 0) return vnDate;
+      }
+    }
+    var parsed = Date.parse(trimmed);
+    if (isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return fallbackMs;
+}
+
 function makePriceRows_(rows, now) {
   var prices = [];
   var seenIds = Object.create(null);
@@ -82,11 +121,10 @@ function makePriceRows_(rows, now) {
     var priceMax = parsePrice_(row[COL.PRICE_MAX]);
     if (priceMin === null || priceMax === null || priceMin > priceMax) return;
 
-    var trend = String(row[COL.TREND] || "STABLE").trim().toUpperCase();
+    var trend = parseTrend_(row[COL.TREND]);
     var source = String(row[COL.SOURCE] || "").trim();
     var region = String(row[COL.REGION] || "ĐBSCL").trim();
     var riceType = String(row[COL.RICE_TYPE] || "lúa khô").trim();
-    if (["UP", "DOWN", "STABLE"].indexOf(trend) === -1) trend = "STABLE";
 
     // Preserve the deployed deterministic ID and current column contract.
     var id = (variety + "_" + region).toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "");
@@ -100,7 +138,7 @@ function makePriceRows_(rows, now) {
       // Existing field is a price midpoint; this does not claim to be a 7-day history.
       price_avg7d: (priceMin + priceMax) / 2,
       region: region,
-      updated_at: now,
+      updated_at: parseUpdatedAt_(row[COL.UPDATED_AT], now),
       trend: trend,
       rice_type: riceType,
       source: source || "Tổng hợp",
