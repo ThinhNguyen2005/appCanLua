@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.giathinh.canlua.util.PremiumQuotaLogic
+import com.giathinh.canlua.util.PremiumState
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -15,6 +17,9 @@ class SyncWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (!PremiumQuotaLogic.canEnableAutoSync(PremiumState.isPremium.value)) {
+            return Result.success()
+        }
         val result = syncManager.syncAll()
         return if (result.isSuccess) {
             Result.success()

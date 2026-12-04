@@ -448,7 +448,7 @@
     <string name="settings_not_signed_in">ຍັງບໍ່ໄດ້ເຂົ້າລະບົບ</string>
     <string name="settings_sign_out">ອອກຈາກລະບົບ</string>
     <string name="settings_change_role_title">ປ່ຽນບົດບາດ?</string>
-    <string name="settings_change_role_to_trader">ທ່ານຈະປ່ຽນໄປໜ້າພໍ່ຄ້າ ພ້ອມຟັງຊັນປະກາດລາຄາ, ສົມຸດທຸລະກຳ ແລະແຜນທີ່ແຫຼ່ງສະໜອງ. ສາມາດປ່ຽນກັບໄດ້ທຸກເວລາ.</string>
+    <string name="settings_change_role_to_trader">ທ່ານຈະປ່ຽນໄປໜ້າພໍ່ຄ້າ ພ້ອມຟັງຊັນປະກາດລາຄາ, ສົມຸດທຸລະກຳ ແລະແຜນທີ່ແຫຼ່ງສະໜອງ.</string>
     <string name="settings_change_role_to_farmer">ທ່ານຈະກັບໄປໜ້າຊາວນາ ພ້ອມຟັງຊັນຊັ່ງເຂົ້າ, ລະດູການ ແລະ AI ການກະເສດ.</string>
     <string name="settings_change_role_confirm">ປ່ຽນບົດບາດ</string>
     <string name="settings_empty_time">ຍັງບໍ່ມີ</string>
@@ -1031,5 +1031,24 @@
     <string name="weight_input_invalid_weight">ນ້ຳໜັກໜຶ່ງເປົາຕ້ອງໃຫຍ່ກວ່າ 0 ແລະ ບໍ່ເກີນ 200 kg</string>
     <string name="card_list_day_summary_yield">%1$d ບັດ · %2$s kg</string>
     <string name="card_list_latest_date_prefix">ຫຼ້າສຸດ (%1$s)</string>
+
+    <!-- Settings Premium Auto-Sync & 1-Time Role Switch -->
+    <string name="settings_auto_sync_subtitle_locked">ຊິ້ງຂໍ້ມູນໃບຊັ່ງຂຶ້ນຄລາວອັດຕະໂນມັດເມື່ອມີອິນເຕີເນັດ (ສະເພາະ Premium)</string>
+    <string name="settings_role_free_remaining">ເລືອກບົດບາດ · ຍັງເຫຼືອການປ່ຽນຟຣີ %1$d ຄັ້ງ</string>
+    <string name="settings_role_premium_locked">ໃຊ້ສິດປ່ຽນຟຣີ 1 ຄັ້ງແລ້ວ · ອັບເກຣດ Premium ເພື່ອປ່ຽນບໍ່ຈຳກັດ</string>
+    <string name="settings_role_last_free_warning">ໝາຍເຫດ: ບັນຊີຟຣີປ່ຽນບົດບາດໄດ້ພຽງ 1 ຄັ້ງເທົ່ານັ້ນ. ຫຼັງຈາກຄັ້ງນີ້ ບັດບົດບາດຈະຕ້ອງໃຊ້ Premium ເພື່ອປ່ຽນໃໝ່.</string>
+
+    <!-- Create Card Sheet UX Improvements -->
+    <string name="create_card_section_essential">ຂໍ້ມູນພື້ນຖານ</string>
+    <string name="create_card_contact_phone_captured">ໃສ່ເບີໂທຈາກລາຍຊື່ແລ້ວ: %1$s</string>
+    <string name="create_card_price_short_label">ລາຄາຕໍ່ໜ່ວຍ</string>
+    <string name="create_card_deposit_short_label">ເງິນມັດຈຳ</string>
+    <string name="create_card_unit_price_suffix">ກີບ/kg</string>
+    <string name="create_card_unit_currency_suffix">ກີບ</string>
+    <string name="create_card_season_custom">ອື່ນໆ</string>
+    <string name="create_card_optional_section_title">ຂໍ້ມູນເພີ່ມເຕີມ</string>
+    <string name="create_card_optional_section_subtitle">ເບີໂທ, ບັດປະຈຳຕົວ, ສິ່ງເຈືອປົນ, ຄວາມຊຸ່ມ, GPS</string>
+    <string name="create_card_optional_filled_count">ໃສ່ແລ້ວ %1$d ລາຍການ</string>
+    <string name="create_card_cccd_counter">%1$d/12 ຕົວເລກ</string>
 
 </resources>

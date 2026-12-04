@@ -452,7 +452,7 @@
     <string name="settings_not_signed_in">Not signed in</string>
     <string name="settings_sign_out">Sign Out</string>
     <string name="settings_change_role_title">Change Role?</string>
-    <string name="settings_change_role_to_trader">You will switch to the TRADER interface with features such as price posting, transaction ledgers, and supply maps. You can switch back at any time.</string>
+    <string name="settings_change_role_to_trader">You will switch to the TRADER interface with features such as price posting, transaction ledgers, and supply maps.</string>
     <string name="settings_change_role_to_farmer">You will switch back to the FARMER interface with features such as rice weighing, crop seasons, and ag extension AI assistant.</string>
     <string name="settings_change_role_confirm">Change Role</string>
     <string name="settings_empty_time">None</string>
@@ -1031,6 +1031,25 @@
     <string name="weight_input_invalid_weight">Single bag weight must be greater than 0 and not exceed 200 kg</string>
     <string name="card_list_day_summary_yield">%1$d cards · %2$s kg</string>
     <string name="card_list_latest_date_prefix">Latest (%1$s)</string>
+
+    <!-- Settings Premium Auto-Sync & 1-Time Role Switch -->
+    <string name="settings_auto_sync_subtitle_locked">Automatically sync weighing slips to the cloud when online (Premium only)</string>
+    <string name="settings_role_free_remaining">Choose your role · %1$d free switch remaining</string>
+    <string name="settings_role_premium_locked">1 free switch used · Upgrade to Premium for unlimited switches</string>
+    <string name="settings_role_last_free_warning">Note: Free accounts include only 1 role switch. After this switch, the role card will require Premium to switch again.</string>
+
+    <!-- Create Card Sheet UX Improvements -->
+    <string name="create_card_section_essential">ESSENTIAL DETAILS</string>
+    <string name="create_card_contact_phone_captured">Phone added from contacts: %1$s</string>
+    <string name="create_card_price_short_label">Unit price</string>
+    <string name="create_card_deposit_short_label">Deposit</string>
+    <string name="create_card_unit_price_suffix">VND/kg</string>
+    <string name="create_card_unit_currency_suffix">VND</string>
+    <string name="create_card_season_custom">Other</string>
+    <string name="create_card_optional_section_title">Additional details</string>
+    <string name="create_card_optional_section_subtitle">Phone, ID/CCCD, impurity, moisture, GPS</string>
+    <string name="create_card_optional_filled_count">%1$d added</string>
+    <string name="create_card_cccd_counter">%1$d/12 digits</string>
 
 </resources>
 

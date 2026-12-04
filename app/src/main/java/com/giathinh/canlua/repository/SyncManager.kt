@@ -20,6 +20,8 @@ import com.giathinh.canlua.data.model.Transaction
 import com.giathinh.canlua.data.model.TransactionType
 import com.giathinh.canlua.data.model.WeightEntry
 import com.giathinh.canlua.util.AnalyticsHelper
+import com.giathinh.canlua.util.PremiumQuotaLogic
+import com.giathinh.canlua.util.PremiumState
 import com.google.firebase.auth.FirebaseAuth
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -106,7 +108,10 @@ class SyncManager @Inject constructor(
      * Dùng `ExistingWorkPolicy.REPLACE` khi đổi cấu hình mạng hoặc `KEEP` khi ghi dữ liệu liên tục.
      */
     fun scheduleImmediateSync(replaceExisting: Boolean = false) {
-        if (!settingsRepository.isAutoSyncEnabled() || !isUserSignedIn) return
+        if (!PremiumQuotaLogic.canEnableAutoSync(PremiumState.isPremium.value) ||
+            !settingsRepository.isAutoSyncEnabled() ||
+            !isUserSignedIn
+        ) return
 
         val requiredNetwork = if (settingsRepository.isSyncOnlyWifi()) {
             NetworkType.UNMETERED

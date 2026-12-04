@@ -47,6 +47,7 @@ object PremiumState {
     private const val KEY_AI_DAILY_COUNT = "ai_daily_created_count"
     private const val KEY_AI_DAILY_DATE = "ai_daily_counter_date"
     private const val KEY_ANALYZED_SEASONS = "season_ai_analyzed_set"
+    private const val KEY_ROLE_SWITCH_COUNT = "free_role_switch_count"
 
     /** Key prefs để user không bị apply early adopter nhiều lần. */
     private const val KEY_EARLY_ADOPTER_APPLIED = "early_adopter_applied"
@@ -104,6 +105,10 @@ object PremiumState {
     /** Danh sách các mùa vụ user Free đã chạy phân tích AI ít nhất 1 lần. */
     private val _analyzedSeasons = MutableStateFlow<Set<String>>(emptySet())
     val analyzedSeasons: StateFlow<Set<String>> = _analyzedSeasons.asStateFlow()
+
+    /** Số lần user Free đã đổi vai trò (chỉ tăng, tối đa 1 lần miễn phí). */
+    private val _roleSwitchCount = MutableStateFlow(0)
+    val roleSwitchCount: StateFlow<Int> = _roleSwitchCount.asStateFlow()
 
     // shortcut: androidx.security:security-crypto 1.1.0 deprecated MasterKeys & EncryptedSharedPreferences;
     // keep existing encrypted prefs to preserve current users' local premium/early-adopter data, and migrate
@@ -236,6 +241,7 @@ object PremiumState {
         _analyzedSeasons.value = prefs.getStringSet(KEY_ANALYZED_SEASONS, emptySet())
             ?.toSet()
             ?: emptySet()
+        _roleSwitchCount.value = prefs.getInt(KEY_ROLE_SWITCH_COUNT, 0).coerceAtLeast(0)
     }
 
     /**
@@ -324,6 +330,16 @@ object PremiumState {
             .putStringSet(KEY_ANALYZED_SEASONS, updated)
             .apply()
         _analyzedSeasons.value = updated.toSet()
+    }
+
+    // shortcut: local EncryptedSharedPreferences role-switch counter; sync to Firestore profile
+    // when server-side billing/entitlements land.
+    fun incrementRoleSwitchCount(context: Context): Int {
+        val prefs = getEncryptedPrefs(context)
+        val next = prefs.getInt(KEY_ROLE_SWITCH_COUNT, 0).coerceAtLeast(0) + 1
+        prefs.edit().putInt(KEY_ROLE_SWITCH_COUNT, next).apply()
+        _roleSwitchCount.value = next
+        return next
     }
 
     fun setPremium(context: Context, value: Boolean, plan: String? = null) {

@@ -61,6 +61,7 @@ import com.giathinh.canlua.ui.viewmodel.SettingsViewModel
 import com.giathinh.canlua.util.BackupManager
 import com.giathinh.canlua.util.HapticUtil
 import com.giathinh.canlua.util.PremiumState
+import com.giathinh.canlua.util.RoleSwitchAccess
 import com.giathinh.canlua.util.TrackScreenRender
 import com.google.gson.Gson
 import java.io.BufferedReader
@@ -99,6 +100,7 @@ fun SettingsScreen(
     val isGuestMode by viewModel.isGuestMode.collectAsStateWithLifecycle(initialValue = false)
     val isAutoSyncEnabled by viewModel.isAutoSyncEnabled.collectAsStateWithLifecycle()
     val isSyncOnlyWifi by viewModel.isSyncOnlyWifi.collectAsStateWithLifecycle()
+    val roleSwitchAccess by viewModel.roleSwitchAccess.collectAsStateWithLifecycle()
 
     var pendingRole by remember { mutableStateOf<String?>(null) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
@@ -263,8 +265,10 @@ fun SettingsScreen(
                 SettingsGroupCard {
                     RoleSwitcherContent(
                         profile = profile,
-                        isGuest = false,
-                        onRoleChange = { pendingRole = it }
+                        roleSwitchAccess = roleSwitchAccess,
+                        onRoleChange = { pendingRole = it },
+                        onRequirePremium = { navController.navigate("premium") },
+                        isGuest = false
                     )
 
                     if (profile?.role == "FARMER") {
@@ -370,18 +374,31 @@ fun SettingsScreen(
             // ── KHỐI 3: QUẢN LÝ DỮ LIỆU & SAO LƯU ──────────────────────────
             SectionTitle(stringResource(R.string.settings_section_data))
             SettingsGroupCard {
+                val autoSyncChecked = isPremium && isAutoSyncEnabled
                 ToggleRow(
                     icon = Icons.Outlined.CloudSync,
                     title = stringResource(R.string.settings_auto_sync_title),
-                    subtitle = stringResource(R.string.settings_auto_sync_subtitle),
-                    checked = isAutoSyncEnabled,
+                    subtitle = stringResource(
+                        if (isPremium) {
+                            R.string.settings_auto_sync_subtitle
+                        } else {
+                            R.string.settings_auto_sync_subtitle_locked
+                        }
+                    ),
+                    checked = autoSyncChecked,
                     onCheckedChange = {
                         HapticUtil.tick(context)
                         viewModel.setAutoSyncEnabled(it)
+                    },
+                    badge = stringResource(R.string.settings_badge_premium),
+                    locked = !isPremium,
+                    onLockedClick = {
+                        HapticUtil.tick(context)
+                        navController.navigate("premium")
                     }
                 )
 
-                AnimatedVisibility(visible = isAutoSyncEnabled) {
+                AnimatedVisibility(visible = autoSyncChecked) {
                     Column {
                         HorizontalDivider(
                             color = AppColors.Divider.copy(alpha = 0.4f),
@@ -617,26 +634,32 @@ fun SettingsScreen(
     if (pendingRole != null) {
         RoleChangeDialog(
             newRole = pendingRole!!,
+            isLastFreeSwitch = roleSwitchAccess is RoleSwitchAccess.FreeRemaining,
             onDismiss = { pendingRole = null },
             onConfirm = { newRole ->
                 pendingRole = null
-                val current = profile
-                if (current != null) {
-                    isSavingRole = true
-                    profileViewModel.updateProfile(
-                        current = current,
-                        role = newRole,
-                        onSaved = {
-                            isSavingRole = false
-                            if (pendingRestartAfterRoleSave) {
-                                pendingRestartAfterRoleSave = false
-                                showRestartConfirm = false
-                                restartActivity(context)
+                if (roleSwitchAccess is RoleSwitchAccess.PremiumLocked) {
+                    navController.navigate("premium")
+                } else {
+                    val current = profile
+                    if (current != null && !isSavingRole) {
+                        isSavingRole = true
+                        profileViewModel.updateProfile(
+                            current = current,
+                            role = newRole,
+                            onSaved = {
+                                viewModel.recordFreeRoleSwitchIfNeeded()
+                                isSavingRole = false
+                                if (pendingRestartAfterRoleSave) {
+                                    pendingRestartAfterRoleSave = false
+                                    showRestartConfirm = false
+                                    restartActivity(context)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
+                    showRestartConfirm = true
                 }
-                showRestartConfirm = true
             }
         )
     }
@@ -865,19 +888,10 @@ private fun SettingsClickableRow(
                             color = if (enabled) AppColors.TextPrimary else AppColors.TextHint
                         )
                         if (trailingBadge != null) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = AppColors.GoldAccent.copy(alpha = 0.16f),
+                            PremiumBadge(
+                                text = trailingBadge,
                                 modifier = Modifier.padding(start = 2.dp)
-                            ) {
-                                Text(
-                                    text = trailingBadge,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AppColors.GoldDark,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                            )
                         }
                     }
                     Text(
@@ -900,21 +914,54 @@ private fun SettingsClickableRow(
 }
 
 @Composable
+private fun PremiumBadge(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = AppColors.GoldAccent.copy(alpha = 0.16f),
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = AppColors.GoldDark,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
 private fun ToggleRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    locked: Boolean = false,
+    onLockedClick: (() -> Unit)? = null
 ) {
+    val interactionModifier = if (locked && onLockedClick != null) {
+        Modifier.clickable(
+            role = Role.Button,
+            onClick = onLockedClick
+        )
+    } else {
+        Modifier.toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onCheckedChange
+        )
+    }
+
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                onValueChange = onCheckedChange
-            )
+            .then(interactionModifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -931,15 +978,31 @@ private fun ToggleRow(
                     .background(AppColors.GreenSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = AppColors.GreenPrimary, modifier = Modifier.size(20.dp))
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = AppColors.GreenPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = AppColors.TextPrimary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = AppColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (badge != null) {
+                        PremiumBadge(text = badge)
+                    }
+                }
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -951,13 +1014,16 @@ private fun ToggleRow(
         }
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
-            checked = checked,
+            checked = if (locked) false else checked,
+            enabled = !locked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = AppColors.GreenPrimary,
                 uncheckedThumbColor = AppColors.TextHint,
-                uncheckedTrackColor = AppColors.SurfaceContainer
+                uncheckedTrackColor = AppColors.SurfaceContainer,
+                disabledUncheckedThumbColor = AppColors.TextHint.copy(alpha = 0.7f),
+                disabledUncheckedTrackColor = AppColors.SurfaceContainer
             )
         )
     }
@@ -1207,23 +1273,52 @@ private fun ExpandableRowContent(
 @Composable
 private fun RoleSwitcherContent(
     profile: Profile?,
-    isGuest: Boolean = false,
-    onRoleChange: (String) -> Unit
+    roleSwitchAccess: RoleSwitchAccess,
+    onRoleChange: (String) -> Unit,
+    onRequirePremium: () -> Unit,
+    modifier: Modifier = Modifier,
+    isGuest: Boolean = false
 ) {
     val context = LocalContext.current
     val appToast = LocalAppToast.current
+    val isPremiumLocked = !isGuest && roleSwitchAccess is RoleSwitchAccess.PremiumLocked
 
-    Column(modifier = Modifier.padding(16.dp)) {
+    val subtitleText = when {
+        isGuest -> stringResource(R.string.settings_role_guest_locked)
+        roleSwitchAccess is RoleSwitchAccess.PremiumLocked ->
+            stringResource(R.string.settings_role_premium_locked)
+        roleSwitchAccess is RoleSwitchAccess.FreeRemaining ->
+            stringResource(R.string.settings_role_free_remaining, roleSwitchAccess.remaining)
+        else -> stringResource(R.string.profile_user_role_subtitle)
+    }
+    val subtitleColor = when {
+        isGuest -> AppColors.Orange
+        isPremiumLocked -> AppColors.GoldDark
+        roleSwitchAccess is RoleSwitchAccess.FreeRemaining -> AppColors.TextSecondary
+        else -> AppColors.TextHint
+    }
+
+    Column(modifier = modifier.padding(16.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.profile_user_role),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = AppColors.TextPrimary,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (isPremiumLocked) {
+                PremiumBadge(text = stringResource(R.string.settings_badge_premium))
+            }
+        }
+        Spacer(Modifier.height(2.dp))
         Text(
-            text = stringResource(R.string.profile_user_role),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = AppColors.TextPrimary
-        )
-        Text(
-            text = if (isGuest) stringResource(R.string.settings_role_guest_locked) else stringResource(R.string.profile_user_role_subtitle),
+            text = subtitleText,
             style = MaterialTheme.typography.bodySmall,
-            color = if (isGuest) AppColors.Orange else AppColors.TextHint
+            color = subtitleColor
         )
         Spacer(Modifier.height(12.dp))
         Row(
@@ -1241,13 +1336,14 @@ private fun RoleSwitcherContent(
                 selected = currentRole != "TRADER",
                 onClick = {
                     HapticUtil.tick(context)
-                    if (isGuest) {
-                        appToast.warning(context.getString(R.string.settings_role_guest_toast))
-                    } else if (currentRole != "FARMER") {
-                        onRoleChange("FARMER")
+                    when {
+                        isGuest -> appToast.warning(context.getString(R.string.settings_role_guest_toast))
+                        isPremiumLocked -> onRequirePremium()
+                        currentRole != "FARMER" -> onRoleChange("FARMER")
                     }
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                locked = isPremiumLocked
             )
             RoleChipButton(
                 icon = Icons.Filled.Storefront,
@@ -1255,13 +1351,14 @@ private fun RoleSwitcherContent(
                 selected = currentRole == "TRADER",
                 onClick = {
                     HapticUtil.tick(context)
-                    if (isGuest) {
-                        appToast.warning(context.getString(R.string.settings_role_guest_toast))
-                    } else if (currentRole != "TRADER") {
-                        onRoleChange("TRADER")
+                    when {
+                        isGuest -> appToast.warning(context.getString(R.string.settings_role_guest_toast))
+                        isPremiumLocked -> onRequirePremium()
+                        currentRole != "TRADER" -> onRoleChange("TRADER")
                     }
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                locked = isPremiumLocked
             )
         }
     }
@@ -1273,7 +1370,8 @@ private fun RoleChipButton(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    locked: Boolean = false
 ) {
     Box(
         modifier = modifier
@@ -1298,6 +1396,15 @@ private fun RoleChipButton(
                 fontWeight = FontWeight.SemiBold,
                 color = if (selected) Color.White else AppColors.TextSecondary
             )
+            if (!selected && locked) {
+                Spacer(Modifier.size(4.dp))
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = AppColors.GoldDark,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
@@ -1383,21 +1490,46 @@ private fun SettingsFooter() {
 private fun RoleChangeDialog(
     newRole: String,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String) -> Unit,
+    isLastFreeSwitch: Boolean = false
 ) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_change_role_title), fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     when (newRole) {
                         "TRADER" -> stringResource(R.string.settings_change_role_to_trader)
                         else -> stringResource(R.string.settings_change_role_to_farmer)
                     }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                if (isLastFreeSwitch) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = AppColors.GoldAccent.copy(alpha = 0.14f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = AppColors.GoldDark,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_role_last_free_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppColors.GoldDark,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = stringResource(R.string.settings_role_restart_hint),
                     style = MaterialTheme.typography.bodySmall,

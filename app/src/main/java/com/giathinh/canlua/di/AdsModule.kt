@@ -4,7 +4,9 @@ import com.giathinh.canlua.ads.AdConsentManager
 import com.giathinh.canlua.ads.ConsentProvider
 import com.giathinh.canlua.ads.NativeAdLoaderBridge
 import com.giathinh.canlua.ads.SdkNativeAdLoaderBridge
+import com.giathinh.canlua.util.PremiumRoleSwitchQuotaStore
 import com.giathinh.canlua.util.PremiumSeasonAiQuotaStore
+import com.giathinh.canlua.util.RoleSwitchQuotaStore
 import com.giathinh.canlua.util.SeasonAiQuotaStore
 import dagger.Binds
 import dagger.Module
@@ -33,4 +35,8 @@ abstract class AdsModule {
     @Binds
     @Singleton
     abstract fun bindSeasonAiQuotaStore(impl: PremiumSeasonAiQuotaStore): SeasonAiQuotaStore
+
+    @Binds
+    @Singleton
+    abstract fun bindRoleSwitchQuotaStore(impl: PremiumRoleSwitchQuotaStore): RoleSwitchQuotaStore
 }

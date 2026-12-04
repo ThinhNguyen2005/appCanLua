@@ -14,6 +14,12 @@ sealed interface SeasonAiAccess {
     data class Locked(val reason: SeasonAiLockReason, val totalCardCount: Int) : SeasonAiAccess
 }
 
+sealed interface RoleSwitchAccess {
+    data object Unlimited : RoleSwitchAccess
+    data class FreeRemaining(val remaining: Int) : RoleSwitchAccess
+    data object PremiumLocked : RoleSwitchAccess
+}
+
 /**
  * Logic pure cho Premium daily quota — extract khỏi `PremiumState` (vốn couple
  * với `Context` + `SharedPreferences`) để test được bằng JVM unit test, không
@@ -25,6 +31,30 @@ object PremiumQuotaLogic {
 
     const val FREE_SEASON_AI_MAX_CARDS = 3
     const val FREE_SEASON_AI_LIMIT_PER_SEASON = 1
+    const val FREE_ROLE_SWITCH_LIMIT = 1
+
+    /**
+     * Đánh giá quyền chuyển đổi vai trò:
+     * - Premium -> `Unlimited`.
+     * - Free + chưa dùng hết lượt miễn phí -> `FreeRemaining`.
+     * - Free + đã dùng hết -> `PremiumLocked`.
+     */
+    fun evaluateRoleSwitchAccess(
+        isPremium: Boolean,
+        usedSwitches: Int,
+        maxFreeSwitches: Int = FREE_ROLE_SWITCH_LIMIT,
+    ): RoleSwitchAccess = when {
+        isPremium -> RoleSwitchAccess.Unlimited
+        usedSwitches < maxFreeSwitches -> RoleSwitchAccess.FreeRemaining(
+            remaining = (maxFreeSwitches - usedSwitches).coerceAtLeast(1)
+        )
+        else -> RoleSwitchAccess.PremiumLocked
+    }
+
+    /**
+     * Chỉ tài khoản Premium mới được bật tự động đồng bộ nền.
+     */
+    fun canEnableAutoSync(isPremium: Boolean): Boolean = isPremium
 
     /**
      * Đánh giá quyền phân tích mùa vụ bằng AI ở Tab Tôi:

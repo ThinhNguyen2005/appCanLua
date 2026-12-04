@@ -10,6 +10,7 @@ import com.giathinh.canlua.repository.SettingsRepository
 import com.giathinh.canlua.repository.SyncManager
 import com.giathinh.canlua.util.AnalyticsHelper
 import com.giathinh.canlua.util.FirebaseRemoteConfigManager
+import com.giathinh.canlua.util.PremiumQuotaLogic
 import com.giathinh.canlua.util.PremiumState
 import com.google.firebase.Firebase
 import com.google.firebase.appcheck.AppCheckProviderFactory
@@ -128,18 +129,20 @@ class CanLuaApplication : Application(), Configuration.Provider {
         appScope.launch {
             combine(
                 settingsRepository.autoSyncEnabled,
-                settingsRepository.syncOnlyWifi
-            ) { autoSync, onlyWifi -> autoSync to onlyWifi }
-                .collect { (autoSync, _) ->
-                    val manager = syncManager.get()
-                    if (autoSync) {
-                        if (manager.refreshPendingSyncState()) {
-                            manager.scheduleImmediateSync(replaceExisting = true)
-                        }
-                    } else {
-                        manager.cancelScheduledSync()
+                settingsRepository.syncOnlyWifi,
+                PremiumState.isPremium
+            ) { autoSync, onlyWifi, isPremium ->
+                Triple(autoSync, onlyWifi, isPremium)
+            }.collect { (autoSync, _, isPremium) ->
+                val manager = syncManager.get()
+                if (autoSync && PremiumQuotaLogic.canEnableAutoSync(isPremium)) {
+                    if (manager.refreshPendingSyncState()) {
+                        manager.scheduleImmediateSync(replaceExisting = true)
                     }
+                } else {
+                    manager.cancelScheduledSync()
                 }
+            }
         }
     }
 }
