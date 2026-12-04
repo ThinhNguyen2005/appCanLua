@@ -13,7 +13,13 @@ object LocaleUtil {
      * - Android < 13: AppCompat handle tự động qua resource configuration
      */
     fun applyLanguage(context: Context, language: AppLanguage) {
+        val currentTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
         val localeList = LocaleListCompat.forLanguageTags(language.tag)
+        if (currentTags.equals(language.tag, ignoreCase = true) ||
+            currentTags == localeList.toLanguageTags()
+        ) {
+            return
+        }
         AppCompatDelegate.setApplicationLocales(localeList)
     }
 }

@@ -29,6 +29,9 @@ object PullDedupResolver {
 
         /** Local newer hơn cloud — giữ local, không ghi đè. SyncWorker push sẽ đẩy lên sau. */
         data class Skip(val localId: Long, val reason: String) : Action()
+
+        /** Composite key matched a newer local orphan — link firestoreId without overwriting local fields. */
+        data class LinkOnly(val localId: Long, val firestoreId: String) : Action()
     }
 
     enum class Reason {
@@ -65,7 +68,11 @@ object PullDedupResolver {
         // Case 2: match composite key (legacy card từ pre-v13 sync chưa có firestoreId).
         val orphan = byCompositeKey()
         if (orphan != null) {
-            return Action.Update(orphan.id, fsCard, Reason.COMPOSITE_KEY_MATCH)
+            return if (orphan.lastModifiedMs > fsCard.lastModifiedMs) {
+                Action.LinkOnly(orphan.id, fsCard.id)
+            } else {
+                Action.Update(orphan.id, fsCard, Reason.COMPOSITE_KEY_MATCH)
+            }
         }
 
         // Case 3: card mới hoàn toàn.

@@ -13,6 +13,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -303,6 +305,36 @@ class CardDetailViewModelTest {
         advanceUntilIdle()
 
         coVerify { repository.deleteCard(defaultCard) }
+    }
+
+    @Test
+    fun `deleteCard invokes onDeleted only after repository deleteCard finishes`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        val deleteGate = CompletableDeferred<Unit>()
+        coEvery { repository.deleteCard(defaultCard) } coAnswers { deleteGate.await() }
+
+        var onDeletedCalled = false
+        vm.deleteCard(defaultCard) {
+            onDeletedCalled = true
+        }
+        runCurrent()
+
+        assertFalse(onDeletedCalled)
+        deleteGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(onDeletedCalled)
+        coVerify { repository.deleteCard(defaultCard) }
+    }
+
+    @Test
+    fun `refreshCard queries repository and clears isLoading`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        vm.refreshCard(1L)
+        advanceUntilIdle()
+
+        coVerify { repository.getCardById(1L) }
+        assertFalse(vm.isLoading.value)
     }
 
     @Test

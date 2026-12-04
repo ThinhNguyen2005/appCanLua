@@ -228,4 +228,22 @@ class RiceSettlementTest {
             assertEquals("violations at idx=$idx n=$n", emptyList<String>(), violations)
         }
     }
+
+    @Test
+    fun bigDecimalRounding_usesHalfUpOnBoundaryInputs() {
+        // 10.005 kg -> 1000.5 units -> HALF_UP rounds to 1001 units (10.01 kg)
+        // Percent impurity: 1000 units * 12.5% = 125.0 units -> 125 units
+        val s = RiceSettlement.compute(
+            Input(
+                entryWeightsKg = listOf(10.005),
+                impurityValue = 12.5,
+                impurityIsPercent = true,
+                moisturePercent = 14.0
+            )
+        )
+        assertEquals(1001L, s.totalRawUnits)
+        // 1001 * 12.5 / 100 = 125.125 -> HALF_UP rounds to 125
+        assertEquals(125L, s.totalImpurityUnits)
+        assertEquals(emptyList<String>(), s.verify())
+    }
 }

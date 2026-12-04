@@ -120,4 +120,97 @@ class Migration19To20Test {
             db.close()
         }
     }
+
+    @Test
+    fun migration_handlesEmptyAndDuplicateFirestoreIds() {
+        val db = openV19()
+        try {
+            db.execSQL("INSERT INTO cards (id, ownerUid, name, date, totalWeight, firestoreId) VALUES (1, 'uidA', 'Empty 1', 1000, 10.0, '')")
+            db.execSQL("INSERT INTO cards (id, ownerUid, name, date, totalWeight, firestoreId) VALUES (2, 'uidA', 'Empty 2', 2000, 20.0, '')")
+            db.execSQL("INSERT INTO cards (id, ownerUid, name, date, totalWeight, firestoreId) VALUES (3, 'uidA', 'Dup 1', 3000, 30.0, 'dup-id')")
+            db.execSQL("INSERT INTO cards (id, ownerUid, name, date, totalWeight, firestoreId) VALUES (4, 'uidA', 'Dup 2', 4000, 40.0, 'dup-id')")
+
+            AppDatabase.MIGRATION_19_20.migrate(db)
+
+            db.query("SELECT COUNT(DISTINCT syncId) FROM cards").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(4, c.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM card_sync_state").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(4, c.getInt(0))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migration20To21_createsCompositeIndices_deduplicatesSyncIds_andDropsWeatherCache() {
+        val config = androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        )
+            .name(null)
+            .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(20) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """CREATE TABLE cards (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            ownerUid TEXT NOT NULL,
+                            name TEXT NOT NULL,
+                            date INTEGER NOT NULL,
+                            riceVariety TEXT NOT NULL DEFAULT '',
+                            revision INTEGER NOT NULL DEFAULT 1,
+                            syncId TEXT NOT NULL DEFAULT ''
+                        )"""
+                    )
+                    db.execSQL(
+                        """CREATE TABLE card_sync_state (
+                            syncId TEXT NOT NULL,
+                            ownerUid TEXT NOT NULL,
+                            localRevision INTEGER NOT NULL,
+                            baseRemoteRevision TEXT,
+                            ackedRemoteRevision TEXT,
+                            protocolState TEXT NOT NULL,
+                            PRIMARY KEY(syncId)
+                        )"""
+                    )
+                    db.execSQL("CREATE TABLE weather_cache (id INTEGER PRIMARY KEY NOT NULL)")
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+            })
+            .build()
+        val db = FrameworkSQLiteOpenHelperFactory().create(config).writableDatabase
+        try {
+            db.execSQL("INSERT INTO cards (id, ownerUid, name, date, riceVariety, revision, syncId) VALUES (1, 'uidA', 'C1', 100, 'OM5451', 1, '')")
+            db.execSQL("INSERT INTO cards (id, ownerUid, name, date, riceVariety, revision, syncId) VALUES (2, 'uidA', 'C2', 200, 'OM18', 2, 'dup')")
+            db.execSQL("INSERT INTO cards (id, ownerUid, name, date, riceVariety, revision, syncId) VALUES (3, 'uidA', 'C3', 300, 'ST25', 1, 'dup')")
+
+            AppDatabase.MIGRATION_20_21.migrate(db)
+
+            val indices = mutableSetOf<String>()
+            db.query("PRAGMA index_list('cards')").use { c ->
+                val nameCol = c.getColumnIndex("name")
+                while (c.moveToNext()) {
+                    indices.add(c.getString(nameCol))
+                }
+            }
+            assertTrue(indices.contains("index_cards_ownerUid_date"))
+            assertTrue(indices.contains("index_cards_ownerUid_riceVariety"))
+            db.query("SELECT COUNT(DISTINCT syncId) FROM cards").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(3, c.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM card_sync_state").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(3, c.getInt(0))
+            }
+            db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='weather_cache'").use { c ->
+                assertFalse(c.moveToFirst())
+            }
+        } finally {
+            db.close()
+        }
+    }
 }

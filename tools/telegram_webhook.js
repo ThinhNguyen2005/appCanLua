@@ -1,191 +1,224 @@
-/**
- * GOOGLE APPS SCRIPT FOR TELEGRAM BOT Webhook
- * 
- * Hướng dẫn thiết lập:
- * 1. Truy cập https://script.google.com và tạo một Dự án mới.
- * 2. Dán đoạn mã này vào file Code.gs của dự án.
- * 3. Tạo một Service Account trong Firebase Console (Cài đặt dự án -> Tài khoản dịch vụ -> Tạo mã khóa riêng mới).
- * 4. Tải file JSON chứa khóa về, sao chép client_email và private_key dán vào phần cấu hình bên dưới.
- * 5. Bấm "Triển khai" -> "Triển khai mới" -> Chọn loại "Ứng dụng web".
- *    - Thực thi dưới danh nghĩa: "Tôi" (chính bạn).
- *    - Ai có quyền truy cập: "Mọi người" (để Telegram có thể gửi dữ liệu qua POST).
- * 6. Copy URL Web App sau khi triển khai.
- * 7. Thiết lập Webhook cho Telegram Bot bằng cách truy cập URL trên trình duyệt:
- *    https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook?url=<URL_WEB_APP_GOOGLE_APPS_SCRIPT>
- */
+// Telegram -> Firestore feedback reply webhook.
+// Keep this in its own Apps Script project; it has a doPost separate from the proxy.
 
-// === CẤU HÌNH HỆ THỐNG ===
-// KHÔNG hardcode các thông tin nhạy cảm trên Git.
-// Hãy thiết lập các biến này trong Script Properties của Google Apps Script (Project Settings -> Script Properties).
-const scriptProperties = PropertiesService.getScriptProperties();
-const TELEGRAM_BOT_TOKEN = scriptProperties.getProperty("TELEGRAM_BOT_TOKEN");
-const ADMIN_CHAT_ID = scriptProperties.getProperty("ADMIN_CHAT_ID");
+function webhookJson_(data) {
+  return HtmlService.createHtmlOutput(JSON.stringify(data));
+}
 
-// Thông tin Service Account từ Firebase được lấy cấu hình từ Script Properties:
-const FIREBASE_PROJECT_ID = scriptProperties.getProperty("FIREBASE_PROJECT_ID"); 
-const FIREBASE_CLIENT_EMAIL = scriptProperties.getProperty("FIREBASE_CLIENT_EMAIL"); 
-const FIREBASE_PRIVATE_KEY = scriptProperties.getProperty("FIREBASE_PRIVATE_KEY");
+function webhookConfig_() {
+  var props = PropertiesService.getScriptProperties();
+  return {
+    botToken: props.getProperty("TELEGRAM_BOT_TOKEN") || "",
+    adminChatId: props.getProperty("TELEGRAM_ADMIN_CHAT_ID") || "",
+    adminUserId: props.getProperty("TELEGRAM_ADMIN_USER_ID") || "",
+    pathSecret: props.getProperty("TELEGRAM_WEBHOOK_PATH_SECRET") || "",
+    projectId: props.getProperty("PROJECT_ID") || "",
+    clientEmail: props.getProperty("CLIENT_EMAIL") || "",
+    privateKey: normalizePrivateKey_(props.getProperty("PRIVATE_KEY") || "")
+  };
+}
 
-/**
- * Hàm nhận request POST từ Telegram Webhook khi Admin thực hiện gửi tin nhắn hoặc trả lời (Reply).
- */
+function normalizePrivateKey_(privateKey) {
+  return String(privateKey).replace(/\\n/g, "\n");
+}
+
+function validPathSecret_(secret) {
+  return typeof secret === "string" && /^[A-Za-z0-9_-]{32,128}$/.test(secret);
+}
+
+function constantTimeEquals_(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length === 0 || a.length !== b.length) {
+    return false;
+  }
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 function doPost(e) {
+  var config = webhookConfig_();
+  var providedSecret = (e && e.parameter && typeof e.parameter.secret === "string" && e.parameter.secret)
+    ? e.parameter.secret
+    : ((e && typeof e.pathInfo === "string") ? e.pathInfo : "");
+  if (!validPathSecret_(config.pathSecret) || !constantTimeEquals_(providedSecret, config.pathSecret)) {
+    return webhookJson_({ status: "unauthorized" });
+  }
+
+  var update;
   try {
-    const update = JSON.parse(e.postData.contents);
-    
-    // Kiểm tra xem có tin nhắn phản hồi (Reply) từ Admin hay không
-    if (update.message && update.message.reply_to_message) {
-      const replyMessage = update.message;
-      const originalMessage = replyMessage.reply_to_message;
-      
-      // Chỉ xử lý nếu tin nhắn xuất phát từ Admin và trong đúng chat ID cấu hình
-      if (String(replyMessage.chat.id) === ADMIN_CHAT_ID) {
-        const replyText = replyMessage.text;
-        const originalText = originalMessage.text || "";
-        
-        // Trích xuất feedbackId từ tin nhắn gốc (ví dụ tin nhắn gốc có dòng: "Ref: feedback_xxxx")
-        const feedbackIdMatch = originalText.match(/Ref:\s*([a-zA-Z0-9_-]+)/);
-        
-        if (feedbackIdMatch && feedbackIdMatch[1]) {
-          const feedbackId = feedbackIdMatch[1];
-          const replyTimestamp = Date.now();
-          
-          // Cập nhật câu trả lời lên Firestore
-          const success = updateFirestoreFeedback(feedbackId, replyText, replyTimestamp);
-          
-          if (success) {
-            // Phản hồi lại trên Telegram báo thành công
-            sendTelegramMessage(ADMIN_CHAT_ID, `✅ Đã gửi phản hồi thành công tới user!\nNội dung: "${replyText}"`, replyMessage.message_id);
-          } else {
-            sendTelegramMessage(ADMIN_CHAT_ID, "❌ Lỗi: Không thể kết nối hoặc cập nhật Firestore.", replyMessage.message_id);
-          }
-        } else {
-          sendTelegramMessage(ADMIN_CHAT_ID, "⚠️ Không tìm thấy mã tham chiếu (Ref: [feedbackId]) trong tin nhắn gốc để trả lời.", replyMessage.message_id);
-        }
-      }
+    update = JSON.parse(e.postData && e.postData.contents ? e.postData.contents : "{}");
+  } catch (ignored) {
+    return webhookJson_({ status: "invalid" });
+  }
+
+  var reply = update && update.message;
+  var original = reply && reply.reply_to_message;
+  if (!reply || !original) return webhookJson_({ status: "ignored" });
+
+  var expectedAdminId = config.adminUserId || config.adminChatId;
+  if (!config.adminChatId || !config.botToken ||
+      String(reply.chat && reply.chat.id || "") !== config.adminChatId ||
+      String(reply.from && reply.from.id || "") !== expectedAdminId) {
+    return webhookJson_({ status: "ignored" });
+  }
+
+  var botId = config.botToken.split(":")[0];
+  if (!/^\d+$/.test(botId) || !original.from || original.from.is_bot !== true ||
+      String(original.from.id) !== botId ||
+      String(original.chat && original.chat.id || "") !== config.adminChatId) {
+    return webhookJson_({ status: "ignored" });
+  }
+
+  var replyText = String(reply.text || "").trim().substring(0, 4000);
+  if (!replyText) return webhookJson_({ status: "ignored_empty" });
+
+  var feedbackId = extractOfficialFeedbackId_(String(original.text || ""), original.entities || []);
+  if (!feedbackId) {
+    sendTelegramReply_(config, reply.message_id, "⚠️ Chỉ có thể trả lời tin nhắn phản hồi chính thức từ ứng dụng.");
+    return webhookJson_({ status: "ignored_unrecognized_message" });
+  }
+
+  var updated = updateFirestoreFeedback_(config, feedbackId, replyText, Date.now());
+  sendTelegramReply_(config, reply.message_id, updated
+    ? "✅ Đã gửi phản hồi thành công tới người dùng."
+    : "❌ Không thể cập nhật phản hồi. Kiểm tra quyền và cấu hình dịch vụ.");
+  return webhookJson_({ status: updated ? "success" : "failed" });
+}
+
+function extractOfficialFeedbackId_(text, entities) {
+  var heading = "📩 PHẢN HỒI MỚI TỪ APP CÂN LÚA";
+  var footers = [
+    "\n──────────────────\n👉 Trả lời: Hãy trả lời tin nhắn này trong Telegram để phản hồi người dùng qua ứng dụng.",
+    "\n──────────────────\n👉 Trả lời: Hãy nhấn giữ tin nhắn này và chọn \"Reply\" (Trả lời) để gửi câu trả lời về App cho user."
+  ];
+  var footer = null;
+  for (var i = 0; i < footers.length; i++) {
+    if (text.endsWith(footers[i])) {
+      footer = footers[i];
+      break;
     }
-    
-    return HtmlService.createHtmlOutput(JSON.stringify({ status: "success" }));
-  } catch (error) {
-    // Log lỗi để dễ dàng debug trên Apps Script Console
-    console.error("Error in webhook: " + error.toString());
-    return HtmlService.createHtmlOutput(JSON.stringify({ status: "error", message: error.toString() }));
+  }
+  if (text.indexOf(heading) !== 0 || !footer) return null;
+  var footerStart = text.length - footer.length;
+  var refLineStart = text.lastIndexOf("\nRef: ", footerStart);
+  if (refLineStart < 0) return null;
+  var refLine = text.substring(refLineStart + 1, footerStart);
+  var match = refLine.match(/^Ref: ([A-Za-z0-9_-]{1,128})$/);
+  if (!match) return null;
+  var idOffset = refLineStart + 1 + "Ref: ".length;
+  var hasExactCodeEntity = entities.some(function(entity) {
+    return entity && entity.type === "code" && entity.offset === idOffset && entity.length === match[1].length;
+  });
+  return hasExactCodeEntity ? match[1] : null;
+}
+
+function sendTelegramReply_(config, replyToMessageId, text) {
+  var payload = {
+    chat_id: config.adminChatId,
+    text: text,
+    reply_parameters: { message_id: replyToMessageId }
+  };
+  try {
+    UrlFetchApp.fetch("https://api.telegram.org/bot" + config.botToken + "/sendMessage", {
+      method: "post",
+      contentType: "application/json",
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+  } catch (ignored) {
+    // Do not log exceptions: Apps Script errors can include request URLs.
   }
 }
 
-/**
- * Gửi tin nhắn Telegram từ Bot
- */
-function sendTelegramMessage(chatId, text, replyToMessageId) {
-  const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
-  const payload = {
-    chat_id: chatId,
-    text: text
-  };
-  
-  if (replyToMessageId) {
-    payload.reply_to_message_id = replyToMessageId;
-  }
-  
-  const options = {
-    method: "post",
-    contentType: "application/json",
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  };
-  
-  UrlFetchApp.fetch(url, options);
-}
-
-/**
- * Thực hiện cập nhật tài liệu phản hồi trên Firestore qua REST API bằng JWT OAuth2
- */
-function updateFirestoreFeedback(feedbackId, replyText, replyTimestamp) {
-  const accessToken = getGcpAccessToken();
+function updateFirestoreFeedback_(config, feedbackId, replyText, replyTimestamp) {
+  var accessToken = getGcpAccessToken_(config);
   if (!accessToken) return false;
-  
-  const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/feedbacks/${feedbackId}?updateMask.fieldPaths=replyText&updateMask.fieldPaths=replyTimestamp&updateMask.fieldPaths=isReadByUser`;
-  
-  const payload = {
+
+  var url = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(config.projectId) +
+    "/databases/(default)/documents/feedbacks/" + encodeURIComponent(feedbackId) +
+    "?updateMask.fieldPaths=replyText&updateMask.fieldPaths=replyTimestamp&updateMask.fieldPaths=isReadByUser&currentDocument.exists=true";
+  var payload = {
     fields: {
       replyText: { stringValue: replyText },
       replyTimestamp: { integerValue: String(replyTimestamp) },
-      isReadByUser: { booleanValue: false } // Đánh dấu false để kích hoạt chấm đỏ trên app
+      isReadByUser: { booleanValue: false }
     }
   };
-  
-  const options = {
-    method: "patch",
-    contentType: "application/json",
-    headers: {
-      Authorization: `Bearer ${accessToken}`
-    },
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  };
-  
-  const response = UrlFetchApp.fetch(url, options);
-  const respCode = response.getResponseCode();
-  
-  if (respCode >= 200 && respCode < 300) {
-    return true;
-  } else {
-    console.error("Firestore Update Error: " + response.getContentText());
+
+  try {
+    var response = UrlFetchApp.fetch(url, {
+      method: "patch",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + accessToken },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+    var status = response.getResponseCode();
+    return status >= 200 && status < 300;
+  } catch (ignored) {
     return false;
   }
 }
 
-/**
- * Tạo GCP Access Token từ Service Account Key sử dụng JWT (không cần thư viện ngoài)
- */
-function getGcpAccessToken() {
-  const header = JSON.stringify({ alg: "RS256", typ: "JWT" });
-  
-  const now = Math.floor(Date.now() / 1000);
-  const claim = JSON.stringify({
-    iss: FIREBASE_CLIENT_EMAIL,
-    scope: "https://www.googleapis.com/auth/datastore",
-    aud: "https://oauth2.googleapis.com/token",
-    exp: now + 3600,
-    iat: now
-  });
-  
-  const base64Header = base64EncodeSafe(header);
-  const base64Claim = base64EncodeSafe(claim);
-  
-  const signatureInput = `${base64Header}.${base64Claim}`;
-  const signature = Utilities.computeRsaSha256Signature(signatureInput, FIREBASE_PRIVATE_KEY);
-  const base64Signature = base64EncodeSafe(Utilities.newBlob(signature).getBytes());
-  
-  const jwt = `${signatureInput}.${base64Signature}`;
-  
-  const tokenUrl = "https://oauth2.googleapis.com/token";
-  const payload = {
-    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-    assertion: jwt
-  };
-  
-  const response = UrlFetchApp.fetch(tokenUrl, {
-    method: "post",
-    payload: payload,
-    muteHttpExceptions: true
-  });
-  
-  if (response.getResponseCode() === 200) {
-    const data = JSON.parse(response.getContentText());
-    return data.access_token;
-  } else {
-    console.error("OAuth Access Token Error: " + response.getContentText());
+function getGcpAccessToken_(config) {
+  if (!config.projectId || !config.clientEmail || !config.privateKey) return null;
+  try {
+    var now = Math.floor(Date.now() / 1000);
+    var jwtHeader = base64EncodeSafe_(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    var jwtClaim = base64EncodeSafe_(JSON.stringify({
+      iss: config.clientEmail,
+      scope: "https://www.googleapis.com/auth/datastore",
+      aud: "https://oauth2.googleapis.com/token",
+      exp: now + 3600,
+      iat: now
+    }));
+    var input = jwtHeader + "." + jwtClaim;
+    var signature = Utilities.computeRsaSha256Signature(input, config.privateKey);
+    var assertion = input + "." + base64EncodeSafe_(Utilities.newBlob(signature).getBytes());
+    var response = UrlFetchApp.fetch("https://oauth2.googleapis.com/token", {
+      method: "post",
+      payload: {
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: assertion
+      },
+      muteHttpExceptions: true
+    });
+    if (response.getResponseCode() !== 200) return null;
+    var data = JSON.parse(response.getContentText());
+    return data && data.access_token ? data.access_token : null;
+  } catch (ignored) {
     return null;
   }
 }
 
-function base64EncodeSafe(input) {
-  let encoded;
-  if (typeof input === 'string') {
-    encoded = Utilities.base64EncodeWebSafe(input, Utilities.Charset.UTF_8);
-  } else {
-    encoded = Utilities.base64EncodeWebSafe(input);
+function base64EncodeSafe_(input) {
+  var encoded = typeof input === "string"
+    ? Utilities.base64EncodeWebSafe(input, Utilities.Charset.UTF_8)
+    : Utilities.base64EncodeWebSafe(input);
+  return encoded.replace(/=+$/, "");
+}
+
+// Run once from the Apps Script editor after deploying as a web app.
+// Registers ?secret=<path-secret> because Google Apps Script ESF rejects /exec/<pathInfo> with HTTP 401.
+function setTelegramWebhook() {
+  var config = webhookConfig_();
+  var webAppUrl = ScriptApp.getService().getUrl();
+  if (!config.botToken || !validPathSecret_(config.pathSecret) || !webAppUrl || !/\/exec\/?$/.test(webAppUrl)) {
+    Logger.log("Webhook setup skipped: required settings or a deployed web app are missing.");
+    return;
   }
-  return encoded.replace(/=+$/, '');
+  var webhookUrl = webAppUrl.replace(/\/$/, "") + "?secret=" + encodeURIComponent(config.pathSecret);
+  try {
+    var response = UrlFetchApp.fetch("https://api.telegram.org/bot" + config.botToken + "/setWebhook", {
+      method: "post",
+      payload: { url: webhookUrl },
+      muteHttpExceptions: true
+    });
+    var data = JSON.parse(response.getContentText());
+    Logger.log("Telegram webhook registration succeeded: " + (response.getResponseCode() === 200 && data.ok === true));
+  } catch (ignored) {
+    Logger.log("Telegram webhook registration failed. Check settings without printing the webhook URL.");
+  }
 }

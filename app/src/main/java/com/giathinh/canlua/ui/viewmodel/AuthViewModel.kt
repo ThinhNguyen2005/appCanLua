@@ -8,7 +8,13 @@ import com.giathinh.canlua.repository.AuthManager
 import com.giathinh.canlua.repository.ProfileRepository
 import com.giathinh.canlua.util.AnalyticsHelper
 import com.google.firebase.FirebaseException
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
@@ -17,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
@@ -57,15 +64,21 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             authManager.authStateFlow.collect { user ->
                 val signedIn = user != null
-                if (_uiState.value.isSignedIn != signedIn) {
-                    _uiState.value = _uiState.value.copy(
-                        isSignedIn = signedIn,
-                        userLabel = getUserLabel(),
-                        // Reset profile flag để đẩy lại đúng route sau khi state đổi.
-                        needsProfileSetup = if (signedIn) null else false
-                    )
-                    if (signedIn) refreshProfileSetupFlag()
+                var shouldRefreshProfile = false
+                _uiState.update { current ->
+                    if (current.isSignedIn == signedIn) {
+                        current
+                    } else {
+                        shouldRefreshProfile = signedIn
+                        current.copy(
+                            isSignedIn = signedIn,
+                            userLabel = getUserLabel(),
+                            // Reset profile flag để đẩy lại đúng route sau khi state đổi.
+                            needsProfileSetup = if (signedIn) null else false
+                        )
+                    }
                 }
+                if (shouldRefreshProfile) refreshProfileSetupFlag()
             }
         }
 
@@ -74,7 +87,7 @@ class AuthViewModel @Inject constructor(
             refreshProfileSetupFlag()
         } else {
             // Chưa sign-in — không cần setup, vào login luôn.
-            _uiState.value = _uiState.value.copy(needsProfileSetup = false)
+            _uiState.update { it.copy(needsProfileSetup = false) }
         }
     }
 
@@ -86,7 +99,7 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             val profile = profileRepository.ensureCurrentProfile()
             val needsSetup = profile?.name?.isBlank() ?: true
-            _uiState.value = _uiState.value.copy(needsProfileSetup = needsSetup)
+            _uiState.update { it.copy(needsProfileSetup = needsSetup) }
             // Telemetry: gắn user identity vào Analytics + Crashlytics. Sau bước này
             // mọi event/non-fatal gắn kèm uid + role để filter trong console.
             AnalyticsHelper.setUser(authManager.currentUser?.uid, profile?.role)
@@ -108,24 +121,23 @@ class AuthViewModel @Inject constructor(
 
     fun signInEmail(email: String, password: String) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            _uiState.update { it.copy(loading = true, error = null) }
             val result = authManager.signInWithEmailAndPassword(email, password)
             if (result.isSuccess) {
-                _uiState.value = AuthUiState(
-                    isSignedIn = true,
-                    userLabel = getUserLabel(),
-                    needsProfileSetup = null // pending until refresh below
-                )
+                _uiState.update {
+                    AuthUiState(
+                        isSignedIn = true,
+                        userLabel = getUserLabel(),
+                        needsProfileSetup = null // pending until refresh below
+                    )
+                }
                 refreshProfileSetupFlag()
             } else {
-                val exception = result.exceptionOrNull()
-                val errorMsg = when {
-                    exception?.message?.contains("incorrect, malformed or has expired", ignoreCase = true) == true -> "Email hoặc mật khẩu không chính xác."
-                    exception?.message?.contains("no user record", ignoreCase = true) == true -> "Tài khoản không tồn tại. Vui lòng đăng ký."
-                    exception?.message?.contains("email address is badly formatted", ignoreCase = true) == true -> "Định dạng email không hợp lệ."
-                    else -> exception?.message ?: "Đăng nhập thất bại"
-                }
-                _uiState.value = _uiState.value.copy(loading = false, error = errorMsg)
+                val errorMsg = mapAuthError(
+                    exception = result.exceptionOrNull(),
+                    fallbackMessage = "Đăng nhập thất bại. Vui lòng thử lại."
+                )
+                _uiState.update { it.copy(loading = false, error = errorMsg) }
             }
         }
     }
@@ -142,7 +154,7 @@ class AuthViewModel @Inject constructor(
         username: String? = null
     ) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            _uiState.update { it.copy(loading = true, error = null) }
             val result = authManager.createUserWithEmailAndPassword(email, password)
             if (result.isSuccess) {
                 saveProfileLocal(
@@ -155,39 +167,44 @@ class AuthViewModel @Inject constructor(
                     username = username,
                     email = email
                 )
-                _uiState.value = AuthUiState(
-                    isSignedIn = true,
-                    userLabel = getUserLabel(),
-                    needsProfileSetup = null
-                )
+                _uiState.update {
+                    AuthUiState(
+                        isSignedIn = true,
+                        userLabel = getUserLabel(),
+                        needsProfileSetup = null
+                    )
+                }
                 refreshProfileSetupFlag()
             } else {
-                val exception = result.exceptionOrNull()
-                val errorMsg = when {
-                    exception?.message?.contains("email address is already in use", ignoreCase = true) == true -> "Email này đã được sử dụng. Vui lòng đăng nhập."
-                    exception?.message?.contains("password should be at least", ignoreCase = true) == true -> "Mật khẩu phải có ít nhất 6 ký tự."
-                    exception?.message?.contains("email address is badly formatted", ignoreCase = true) == true -> "Định dạng email không hợp lệ."
-                    else -> exception?.message ?: "Đăng ký thất bại"
-                }
-                _uiState.value = _uiState.value.copy(loading = false, error = errorMsg)
+                val errorMsg = mapAuthError(
+                    exception = result.exceptionOrNull(),
+                    fallbackMessage = "Đăng ký thất bại. Vui lòng thử lại."
+                )
+                _uiState.update { it.copy(loading = false, error = errorMsg) }
             }
         }
     }
 
     fun signInAnonymously() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            _uiState.update { it.copy(loading = true, error = null) }
             val result = authManager.signInAnonymously()
             if (result.isSuccess) {
-                _uiState.value = AuthUiState(
-                    isSignedIn = true,
-                    info = "Đăng nhập ẩn danh",
-                    userLabel = getUserLabel(),
-                    needsProfileSetup = null
-                )
+                _uiState.update {
+                    AuthUiState(
+                        isSignedIn = true,
+                        info = "Đăng nhập ẩn danh",
+                        userLabel = getUserLabel(),
+                        needsProfileSetup = null
+                    )
+                }
                 refreshProfileSetupFlag()
             } else {
-                _uiState.value = _uiState.value.copy(loading = false, error = result.exceptionOrNull()?.message ?: "Đăng nhập thất bại")
+                val errorMsg = mapAuthError(
+                    exception = result.exceptionOrNull(),
+                    fallbackMessage = "Đăng nhập thất bại. Vui lòng thử lại."
+                )
+                _uiState.update { it.copy(loading = false, error = errorMsg) }
             }
         }
     }
@@ -198,7 +215,7 @@ class AuthViewModel @Inject constructor(
      */
     fun signInWithGoogle(account: GoogleAccount) {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(loading = true, error = null)
+            _uiState.update { it.copy(loading = true, error = null) }
             val credential = com.google.firebase.auth.GoogleAuthProvider.getCredential(account.idToken, null)
             try {
                 firebaseAuth.signInWithCredential(credential).await()
@@ -216,14 +233,17 @@ class AuthViewModel @Inject constructor(
                         email = account.email
                     )
                 }
-                _uiState.value = AuthUiState(
-                    isSignedIn = true,
-                    userLabel = getUserLabel(),
-                    needsProfileSetup = null
-                )
+                _uiState.update {
+                    AuthUiState(
+                        isSignedIn = true,
+                        userLabel = getUserLabel(),
+                        needsProfileSetup = null
+                    )
+                }
                 refreshProfileSetupFlag()
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(loading = false, error = e.message ?: "Đăng nhập Google thất bại")
+                val errorMsg = mapAuthError(e, "Đăng nhập Google thất bại. Vui lòng thử lại.")
+                _uiState.update { it.copy(loading = false, error = errorMsg) }
             }
         }
     }
@@ -232,7 +252,7 @@ class AuthViewModel @Inject constructor(
         val activityRef = java.lang.ref.WeakReference(activity)
         val normalized = normalizePhone(phoneNumber)
         if (normalized == null) {
-            _uiState.value = _uiState.value.copy(loading = false, error = "Số điện thoại chưa đúng định dạng +84...")
+            _uiState.update { it.copy(loading = false, error = "Số điện thoại chưa đúng định dạng +84...") }
             return
         }
         val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
@@ -241,17 +261,22 @@ class AuthViewModel @Inject constructor(
             }
 
             override fun onVerificationFailed(e: FirebaseException) {
-                _uiState.value = _uiState.value.copy(loading = false, error = e.message)
+                val errorMsg = mapAuthError(
+                    exception = e,
+                    fallbackMessage = "Không thể gửi mã OTP. Vui lòng thử lại.",
+                    isPhoneAuth = true
+                )
+                _uiState.update { it.copy(loading = false, error = errorMsg) }
             }
 
             override fun onCodeSent(verificationId: String, token: PhoneAuthProvider.ForceResendingToken) {
-                _uiState.value = _uiState.value.copy(loading = false, verificationId = verificationId, info = "Đã gửi mã OTP")
+                _uiState.update { it.copy(loading = false, verificationId = verificationId, info = "Đã gửi mã OTP") }
             }
         }
 
         val act = activityRef.get()
         if (act == null || act.isFinishing || act.isDestroyed) {
-            _uiState.value = _uiState.value.copy(loading = false, error = "Không thể gửi OTP do màn hình đã bị đóng.")
+            _uiState.update { it.copy(loading = false, error = "Không thể gửi OTP do màn hình đã bị đóng.") }
             return
         }
 
@@ -262,7 +287,7 @@ class AuthViewModel @Inject constructor(
             .setCallbacks(callbacks)
             .build()
 
-        _uiState.value = _uiState.value.copy(loading = true, error = null, info = null)
+        _uiState.update { it.copy(loading = true, error = null, info = null) }
         PhoneAuthProvider.verifyPhoneNumber(options)
     }
 
@@ -276,14 +301,21 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 firebaseAuth.signInWithCredential(credential).await()
-                _uiState.value = AuthUiState(
-                    isSignedIn = true,
-                    userLabel = getUserLabel(),
-                    needsProfileSetup = null
-                )
+                _uiState.update {
+                    AuthUiState(
+                        isSignedIn = true,
+                        userLabel = getUserLabel(),
+                        needsProfileSetup = null
+                    )
+                }
                 refreshProfileSetupFlag()
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(loading = false, error = e.message ?: "OTP không hợp lệ")
+                val errorMsg = mapAuthError(
+                    exception = e,
+                    fallbackMessage = "OTP không hợp lệ hoặc đã hết hạn.",
+                    isPhoneAuth = true
+                )
+                _uiState.update { it.copy(loading = false, error = errorMsg) }
             }
         }
     }
@@ -293,20 +325,57 @@ class AuthViewModel @Inject constructor(
      * Sẽ implement ở phase sau khi đã thiết kế xong UX (deep link, custom email template).
      */
     fun requestPasswordReset(@Suppress("UNUSED_PARAMETER") email: String) {
-        _uiState.value = _uiState.value.copy(
-            error = null,
-            info = "Tính năng quên mật khẩu đang được phát triển. Vui lòng liên hệ admin."
-        )
+        _uiState.update {
+            it.copy(
+                error = null,
+                info = "Tính năng quên mật khẩu đang được phát triển. Vui lòng liên hệ admin."
+            )
+        }
     }
 
     fun signOut() {
         authManager.signOut()
-        _uiState.value = AuthUiState(
-            isSignedIn = false,
-            info = "Đã đăng xuất",
-            needsProfileSetup = false
-        )
+        _uiState.update {
+            AuthUiState(
+                isSignedIn = false,
+                info = "Đã đăng xuất",
+                needsProfileSetup = false
+            )
+        }
         AnalyticsHelper.setUser(null, null)
+    }
+
+    private fun mapAuthError(
+        exception: Throwable?,
+        fallbackMessage: String,
+        isPhoneAuth: Boolean = false
+    ): String {
+        val msg = exception?.message.orEmpty()
+        return when {
+            exception is FirebaseNetworkException ||
+                msg.contains("network error", ignoreCase = true) ->
+                "Không có kết nối mạng. Vui lòng kiểm tra lại Internet."
+            exception is FirebaseTooManyRequestsException ||
+                msg.contains("too many requests", ignoreCase = true) ->
+                "Quá nhiều lần thử thất bại. Vui lòng đợi một lát rồi thử lại."
+            exception is FirebaseAuthWeakPasswordException ||
+                msg.contains("password should be at least", ignoreCase = true) ->
+                "Mật khẩu phải có ít nhất 6 ký tự."
+            exception is FirebaseAuthUserCollisionException ||
+                msg.contains("email address is already in use", ignoreCase = true) ->
+                "Email này đã được sử dụng. Vui lòng đăng nhập."
+            exception is FirebaseAuthInvalidUserException ||
+                msg.contains("no user record", ignoreCase = true) ->
+                "Tài khoản không tồn tại. Vui lòng đăng ký."
+            msg.contains("email address is badly formatted", ignoreCase = true) ->
+                "Định dạng email không hợp lệ."
+            isPhoneAuth && exception is FirebaseAuthInvalidCredentialsException ->
+                "Mã OTP không hợp lệ hoặc đã hết hạn."
+            exception is FirebaseAuthInvalidCredentialsException ||
+                msg.contains("incorrect, malformed or has expired", ignoreCase = true) ->
+                "Email hoặc mật khẩu không chính xác."
+            else -> fallbackMessage
+        }
     }
 
     private suspend fun saveProfileLocal(

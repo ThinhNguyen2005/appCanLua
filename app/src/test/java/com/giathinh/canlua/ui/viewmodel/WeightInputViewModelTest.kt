@@ -22,6 +22,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -277,8 +279,10 @@ class WeightInputViewModelTest {
             advanceUntilIdle()
             assertEquals(ScaleConnectionState.Connecting(device.name), vm.weightInputState.value.scaleConnectionState)
 
-            // Semi-auto mode: updates live weight, captures only on manual button press
-            scaleStream.emit(ScaleReading(52.1, true, "ST,GS,+ 52.10kg"))
+            // Semi-auto mode: updates live weight, stabilizes after 3 frames, captures only on manual press
+            repeat(3) {
+                scaleStream.emit(ScaleReading(52.1, true, "ST,GS,+ 52.10kg"))
+            }
             advanceUntilIdle()
             val semiState = vm.weightInputState.value.scaleConnectionState as ScaleConnectionState.Connected
             assertEquals(52.1, semiState.liveWeightKg, 0.001)
@@ -289,16 +293,65 @@ class WeightInputViewModelTest {
             advanceUntilIdle()
             coVerify(exactly = 1) { repository.addWeightEntryAndRecalc(1L, 52.1) }
 
-            // Switch to Auto-Capture -> records once, waits for < 2.0 before next bag
+            // Switch to Auto-Capture: manual capture locked stabilizer until zero-return (< 2.0 kg)
             vm.setScaleCaptureMode(ScaleCaptureMode.AUTO_CAPTURE)
-            scaleStream.emit(ScaleReading(53.4, true, "ST,GS,+ 53.40kg"))
-            scaleStream.emit(ScaleReading(53.4, true, "ST,GS,+ 53.40kg"))
+            repeat(3) {
+                scaleStream.emit(ScaleReading(52.1, true, "ST,GS,+ 52.10kg"))
+            }
+            advanceUntilIdle()
+            coVerify(exactly = 1) { repository.addWeightEntryAndRecalc(1L, 52.1) }
+
+            // Zero-return unlocks, then next bag stabilizes (3 frames) and auto-captures once
+            scaleStream.emit(ScaleReading(0.0, true, "ST,GS,+  0.00kg"))
+            repeat(4) {
+                scaleStream.emit(ScaleReading(53.4, true, "ST,GS,+ 53.40kg"))
+            }
             advanceUntilIdle()
             coVerify(exactly = 1) { repository.addWeightEntryAndRecalc(1L, 53.4) }
             assertEquals(listOf(52.1, 53.4), capturedEvents)
 
             vm.disconnectScale()
             assertEquals(ScaleConnectionState.Disconnected, vm.weightInputState.value.scaleConnectionState)
+        }
+
+    @Test
+    fun `scaleCaptureEvents emits only after repository write succeeds and skips on null`() =
+        runTest(testDispatcher) {
+            val scaleStream = MutableSharedFlow<ScaleReading>()
+            val device = PairedScaleDevice(name = "Cân XK3190", address = "AA:BB:CC:DD:EE:FF")
+            val writeGate = CompletableDeferred<Int?>()
+            every { scaleDataSource.connect(device) } returns scaleStream
+            coEvery { repository.addWeightEntryAndRecalc(1L, 52.1) } coAnswers { writeGate.await() }
+            coEvery { repository.addWeightEntryAndRecalc(1L, 48.5) } returns null
+
+            val vm = createViewModel()
+            val capturedEvents = mutableListOf<Double>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.scaleCaptureEvents.collect { capturedEvents.add(it) }
+            }
+            vm.loadCardById(1L)
+            vm.connectToScale(device)
+            vm.setScaleCaptureMode(ScaleCaptureMode.AUTO_CAPTURE)
+            runCurrent()
+
+            repeat(3) {
+                scaleStream.emit(ScaleReading(52.1, true, "ST,GS,+ 52.10kg"))
+            }
+            runCurrent()
+            // DB write still suspended -> capture event must NOT have emitted yet
+            assertTrue(capturedEvents.isEmpty())
+
+            writeGate.complete(1)
+            advanceUntilIdle()
+            assertEquals(listOf(52.1), capturedEvents)
+
+            // Zero-return then second bag whose repository write returns null -> no event emitted
+            scaleStream.emit(ScaleReading(0.0, true, "ST,GS,+  0.00kg"))
+            repeat(3) {
+                scaleStream.emit(ScaleReading(48.5, true, "ST,GS,+ 48.50kg"))
+            }
+            advanceUntilIdle()
+            assertEquals(listOf(52.1), capturedEvents)
         }
 
     @Test

@@ -1,24 +1,28 @@
 package com.giathinh.canlua.repository
 
-import com.giathinh.canlua.BuildConfig
 import com.giathinh.canlua.data.model.Profile
 import com.giathinh.canlua.data.model.RicePrice
 import com.giathinh.canlua.data.remote.HttpClient
 import com.giathinh.canlua.data.remote.HttpException
 import com.giathinh.canlua.data.remote.ai.ChatMessage
-import com.giathinh.canlua.data.remote.ai.OpenRouterRequest
-import com.giathinh.canlua.data.remote.ai.OpenRouterResponse
+import com.giathinh.canlua.data.remote.ai.ProxyAiRequest
+import com.giathinh.canlua.data.remote.ai.ProxyAiResponse
+import com.giathinh.canlua.util.FirebaseRemoteConfigManager
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.crashlytics.FirebaseCrashlytics
-import com.giathinh.canlua.util.ApiKeyObfuscator
+import com.google.gson.JsonElement
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.TimeoutCancellationException
 import java.io.IOException
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,12 +38,24 @@ import kotlin.time.Duration.Companion.milliseconds
  *  4. Knowledge base nội bộ (tài liệu khuyến nông tin cậy)    → ngăn AI bịa thông tin về bệnh/lịch bón.
  */
 @Singleton
-class AiChatRepository @Inject constructor(
-    private val httpClient: HttpClient
+class AiChatRepository internal constructor(
+    private val httpClient: HttpClient,
+    private val auth: FirebaseAuth,
+    private val proxyUrlProvider: () -> String
 ) {
+    @Inject
+    constructor(
+        httpClient: HttpClient,
+        auth: FirebaseAuth
+    ) : this(
+        httpClient = httpClient,
+        auth = auth,
+        proxyUrlProvider = { FirebaseRemoteConfigManager.backendProxyUrl }
+    )
+
     // Session cache: tránh gọi API lại cho cùng một vụ trong cùng phiên làm việc.
     // Key = hash của seasonSummary (nội dung đầy đủ); value = markdown kết quả.
-    private val seasonCache = HashMap<Int, String>()
+    private val seasonCache = ConcurrentHashMap<Int, String>()
 
     /**
      * Tham số context đầy đủ cho 1 lượt chat. Field nào null/rỗng sẽ bỏ qua khi build prompt.
@@ -56,11 +72,6 @@ class AiChatRepository @Inject constructor(
         knowledgeHits: List<KnowledgeBaseRepository.KnowledgeEntry> = emptyList(),
         audience: KnowledgeBaseRepository.Audience = KnowledgeBaseRepository.Audience.FARMER
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (ApiKeyObfuscator.decode(BuildConfig.OPENROUTER_API_KEY).isEmpty()) {
-            return@withContext Result.failure(IllegalStateException(
-                "Trợ lý AI chưa được cấu hình. Vui lòng liên hệ nhà phát triển."
-            ))
-        }
         val systemPrompt = buildSystemPrompt(profile, ricePrices, knowledgeHits, audience)
         val messages = listOf(ChatMessage("system", systemPrompt)) + history
         callOnce(messages, context = "chat")
@@ -73,11 +84,6 @@ class AiChatRepository @Inject constructor(
         seasonSummary: String,
         profile: Profile? = null
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (ApiKeyObfuscator.decode(BuildConfig.OPENROUTER_API_KEY).isEmpty()) {
-            return@withContext Result.failure(IllegalStateException(
-                "Trợ lý AI chưa được cấu hình. Vui lòng liên hệ nhà phát triển."
-            ))
-        }
         // Trả về kết quả đã cache nếu cùng summary trong phiên này — tránh gọi API lặp.
         val cacheKey = seasonSummary.hashCode()
         seasonCache[cacheKey]?.let { return@withContext Result.success(it) }
@@ -93,79 +99,113 @@ class AiChatRepository @Inject constructor(
     }
 
     /**
-     * Gọi OpenRouter 1 lần, KHÔNG retry/fallback. Mọi lỗi map sang câu tiếng Việt
-     * gần gũi cho bà con để UI hiển thị trực tiếp.
+     * Gọi AI qua HTTPS Backend Proxy xác thực bằng Firebase ID Token (không nhúng API key vào APK).
      */
     private suspend fun callOnce(messages: List<ChatMessage>, context: String): Result<String> {
+        val proxyUrl = proxyUrlProvider().trim()
+        if (proxyUrl.isEmpty() || !proxyUrl.startsWith("https://")) {
+            return Result.failure(
+                IllegalStateException("Trợ lý AI chưa được cấu hình. Vui lòng liên hệ nhà phát triển.")
+            )
+        }
+        val idToken = fetchValidIdToken().getOrElse { return Result.failure(it) }
         val crashlytics = runCatching { FirebaseCrashlytics.getInstance() }.getOrNull()
 
         return try {
-            val req = OpenRouterRequest(model = MODEL, messages = messages)
-            val resp: OpenRouterResponse = withTimeout(30_000L.milliseconds) {
-                httpClient.postJson(
-                    url = URL,
-                    body = req,
-                    headers = mapOf(
-                        "Authorization" to "Bearer ${ApiKeyObfuscator.decode(BuildConfig.OPENROUTER_API_KEY)}",
-                        "HTTP-Referer" to "https://canlua.app",
-                        "X-Title" to "CanLua"
-                    )
-                )
+            val req = ProxyAiRequest(action = "openrouter", idToken = idToken, model = MODEL, messages = messages)
+            val resp: ProxyAiResponse = withTimeout(30_000L.milliseconds) {
+                httpClient.postJson(url = proxyUrl, body = req)
             }
-            resp.error?.message?.let { errMsg ->
-                crashlytics?.log("AI[$context] model=$MODEL api_error=$errMsg")
-                return Result.failure(RuntimeException(
-                    "AI tạm không trả lời được. Bà con thử lại sau ít phút."
-                ))
-            }
-            val choice = resp.choices.firstOrNull()
-            val rawContent = choice?.message?.content?.trim().orEmpty()
-            val finishReason = choice?.finish_reason ?: "unknown"
-            crashlytics?.log(
-                "AI[$context] model=$MODEL finish_reason=$finishReason len=${rawContent.length}"
-            )
-
-            if (rawContent.isEmpty()) {
-                return Result.failure(RuntimeException(
-                    "AI chưa trả lời được câu này. Bà con thử hỏi cách khác xem."
-                ))
-            }
-            // Phòng vệ: bỏ ký tự điều khiển + cắt length tối đa 8000 chars để
-            // Markwon không bị OOM/throw khi parse response quá dài.
-            val sanitized = sanitizeAiContent(rawContent)
-            val finalAnswer = if (finishReason == "length") {
-                "$sanitized…\n\n_(Trả lời bị cắt do độ dài. Bà con thử hỏi gọn hơn.)_"
+            handleProxyResponse(resp, context, crashlytics)
+        } catch (e: CancellationException) {
+            if (e is TimeoutCancellationException) {
+                crashlytics?.log("AI[$context] timeout: ${e.message}")
+                Result.failure(RuntimeException("Không kết nối được AI (quá thời gian phản hồi). Bà con thử lại sau."))
             } else {
-                sanitized
+                throw e
             }
-            Result.success(finalAnswer)
-        } catch (e: TimeoutCancellationException) {
-            crashlytics?.log("AI[$context] timeout: ${e.message}")
-            Result.failure(RuntimeException(
-                "Không kết nối được AI (quá thời gian phản hồi). Bà con thử lại sau."
-            ))
-        } catch (e: HttpException) {
+        } catch (e: Exception) {
+            Result.failure(mapAiException(e, context, crashlytics))
+        }
+    }
+
+    private suspend fun fetchValidIdToken(): Result<String> {
+        val currentUser = auth.currentUser
+            ?: return Result.failure(IllegalStateException("Vui lòng đăng nhập để sử dụng Trợ lý AI."))
+        val token = try {
+            currentUser.getIdToken(false).await().token.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Result.failure(IllegalStateException("Không thể xác thực tài khoản. Vui lòng thử lại.", e))
+        }
+        if (token.isBlank()) {
+            return Result.failure(IllegalStateException("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại."))
+        }
+        return Result.success(token)
+    }
+
+    private fun handleProxyResponse(
+        resp: ProxyAiResponse,
+        context: String,
+        crashlytics: FirebaseCrashlytics?
+    ): Result<String> {
+        extractProxyError(resp.error)?.let { errMsg ->
+            crashlytics?.log("AI[$context] model=$MODEL api_error=$errMsg")
+            return Result.failure(RuntimeException("AI tạm không trả lời được. Bà con thử lại sau ít phút."))
+        }
+        val choice = resp.choices.firstOrNull()
+        val rawContent = (resp.content ?: choice?.message?.content)?.trim().orEmpty()
+        val finishReason = resp.finishReason ?: choice?.finish_reason ?: "unknown"
+        crashlytics?.log("AI[$context] model=$MODEL finish_reason=$finishReason len=${rawContent.length}")
+
+        if (rawContent.isEmpty()) {
+            return Result.failure(RuntimeException("AI chưa trả lời được câu này. Bà con thử hỏi cách khác xem."))
+        }
+        val sanitized = sanitizeAiContent(rawContent)
+        val finalAnswer = if (finishReason == "length") {
+            "$sanitized…\n\n_(Trả lời bị cắt do độ dài. Bà con thử hỏi gọn hơn.)_"
+        } else {
+            sanitized
+        }
+        return Result.success(finalAnswer)
+    }
+
+    private fun mapAiException(
+        e: Exception,
+        context: String,
+        crashlytics: FirebaseCrashlytics?
+    ): RuntimeException = when (e) {
+        is HttpException -> {
             crashlytics?.log("AI[$context] http_${e.code}: ${e.errorBody.take(200)}")
             val userMsg = when (e.code) {
-                401, 403 -> "Khoá AI không hợp lệ. Báo nhà phát triển kiểm tra giúp."
+                401, 403 -> "Phiên đăng nhập hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại."
                 402 -> "Hết lượt hỏi AI miễn phí hôm nay. Bà con thử lại vào ngày mai."
                 429 -> "AI đang quá tải. Bà con chờ chút rồi gửi lại."
                 in 500..599 -> "AI gặp sự cố tạm thời. Bà con thử lại sau ít phút."
                 else -> "AI tạm không trả lời được (mã ${e.code}). Bà con thử lại sau."
             }
-            Result.failure(RuntimeException(userMsg))
-        } catch (e: IOException) {
+            RuntimeException(userMsg)
+        }
+        is IOException -> {
             crashlytics?.log("AI[$context] io_error: ${e.javaClass.simpleName}: ${e.message}")
-            Result.failure(RuntimeException(
-                "Không kết nối được AI. Bà con kiểm tra mạng rồi gửi lại."
-            ))
-        } catch (e: Exception) {
+            RuntimeException("Không kết nối được AI. Bà con kiểm tra mạng rồi gửi lại.")
+        }
+        else -> {
             crashlytics?.log("AI[$context] exception: ${e.javaClass.simpleName}: ${e.message}")
             crashlytics?.recordException(RuntimeException("AI[$context] unexpected: ${e.message}", e))
-            Result.failure(RuntimeException(
-                "AI tạm không trả lời được. Bà con thử lại sau."
-            ))
+            RuntimeException("AI tạm không trả lời được. Bà con thử lại sau.")
         }
+    }
+
+    private fun extractProxyError(error: JsonElement?): String? {
+        if (error == null || error.isJsonNull) return null
+        if (error.isJsonPrimitive) return error.asString.takeIf { it.isNotBlank() }
+        if (error.isJsonObject) {
+            val obj = error.asJsonObject
+            return obj.get("message")?.takeIf { !it.isJsonNull }?.asString ?: obj.toString()
+        }
+        return error.toString()
     }
 
     private fun buildSeasonAnalysisPrompt(profile: Profile?): String {

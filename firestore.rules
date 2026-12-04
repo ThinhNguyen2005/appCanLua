@@ -1,0 +1,319 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: profiles
+    // Document ID: {uid} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required on create, immutable, must equal {uid})
+    //   - name: string (optional, max 200 chars)
+    //   - phone: string (optional, max 50 chars)
+    //   - region: string (optional, max 200 chars)
+    //   - note: string (optional, max 2000 chars)
+    //   - role: string (optional, 'FARMER' | 'TRADER')
+    //   - cccd: string (optional, AES-encrypted string, max 500 chars)
+    //   - username: string (optional, max 100 chars)
+    //   - email: string (optional, max 200 chars)
+    //   - roleGrantedBy: string (optional, 'self' on create; immutable if already set by admin)
+    //   - roleGrantedAt: number (optional)
+    //   - cardCount: number (optional, incremented via FieldValue.increment)
+    //   - aiQueryCount: number (optional, incremented via FieldValue.increment)
+    //
+    // Collection: cards
+    // Document ID: {cardId}
+    // Fields:
+    //   - userId: string (required, immutable, must equal request.auth.uid)
+    //   - lockedByTraderId: string | null (optional, max 128 chars; grants read access to assigned trader)
+    //   - name, cccd, traderName, riceVariety, seasonLabel, qrToken, deviceId,
+    //     traderPhone, fieldAddress, weightInputMode: string | null (optional, bounded lengths)
+    //   - date: timestamp | null (optional)
+    //   - totalWeight, bagWeight, impurityWeight, netWeight, depositAmount,
+    //     pricePerKg, totalAmount, paidAmount, remainingAmount, overpaidAmount,
+    //     moisturePercent, bagCount, bagSampleCount, bagSampleTotalWeight,
+    //     syncTimestamp, lastModifiedMs, revision, localId, latitude,
+    //     longitude: number | null (optional)
+    //   - locked, paid, impurityIsPercent, bagMethodIsSampling: bool | null (optional)
+    //
+    // Collection: weightEntries
+    // Document ID: {entryId}
+    // Fields:
+    //   - userId: string (required, immutable, must equal request.auth.uid)
+    //   - cardId: string (required, non-empty, max 128 chars)
+    //   - weight, bagWeight, impurityWeight, netWeight, timestamp,
+    //     syncTimestamp, localId: number | null (optional)
+    //
+    // Collection: transactions
+    // Document ID: {txId}
+    // Fields:
+    //   - userId: string (required, immutable, must equal request.auth.uid)
+    //   - cardId: string (required, non-empty, max 128 chars)
+    //   - type: string (optional, max 50 chars, e.g. DEPOSIT | PAYMENT | REFUND)
+    //   - description: string | null (optional, max 1000 chars)
+    //   - date: timestamp | null (optional)
+    //   - amount, syncTimestamp, localId: number | null (optional)
+    //
+    // Collection: feedbacks
+    // Document ID: {feedbackId}
+    // Fields:
+    //   - id: string (optional; omitted by @DocumentId on write, if present must equal {feedbackId})
+    //   - userId: string (required, immutable, must equal request.auth.uid)
+    //   - userName: string (optional, max 200 chars)
+    //   - userRole: string (optional, max 50 chars)
+    //   - message: string (required, 1..4000 chars)
+    //   - timestamp: number (optional)
+    //   - replyText: string | null (must be absent or null on create)
+    //   - replyTimestamp: number | null (must be absent or null on create)
+    //   - isReadByUser: bool (required == true on create; only updatable field by owner)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidNullableString(field, maxLen) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        request.resource.data[field] is number;
+    }
+
+    function isValidOptionalBool(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        request.resource.data[field] is bool;
+    }
+
+    function isValidOptionalTimestamp(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        request.resource.data[field] is timestamp;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isLockedTraderForCard(cardId) {
+      return cardId is string &&
+        exists(/databases/$(database)/documents/cards/$(cardId)) &&
+        get(/databases/$(database)/documents/cards/$(cardId)).data.lockedByTraderId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidProfileFields() {
+      return isValidOptionalString('name', 0, 200) &&
+        isValidOptionalString('phone', 0, 50) &&
+        isValidOptionalString('region', 0, 200) &&
+        isValidOptionalString('note', 0, 2000) &&
+        isValidOptionalString('cccd', 0, 500) &&
+        isValidOptionalString('username', 0, 100) &&
+        isValidOptionalString('email', 0, 200) &&
+        isValidOptionalNumber('roleGrantedAt') &&
+        isValidOptionalNumber('cardCount') &&
+        isValidOptionalNumber('aiQueryCount');
+    }
+
+    function isValidProfileCreate(uid) {
+      return request.resource.data.uid is string &&
+        request.resource.data.uid == uid &&
+        (!('role' in request.resource.data) || request.resource.data.role in ['FARMER', 'TRADER']) &&
+        (!('roleGrantedBy' in request.resource.data) || request.resource.data.roleGrantedBy == 'self') &&
+        isValidProfileFields();
+    }
+
+    function isValidProfileUpdate(uid) {
+      return (!('uid' in request.resource.data) ||
+          (request.resource.data.uid is string && request.resource.data.uid == uid)) &&
+        (!('role' in request.resource.data) || request.resource.data.role in ['FARMER', 'TRADER']) &&
+        (!('roleGrantedBy' in request.resource.data) ||
+          request.resource.data.roleGrantedBy == 'self' ||
+          (resource != null &&
+           request.resource.data.roleGrantedBy == resource.data.roleGrantedBy &&
+           request.resource.data.role == resource.data.role)) &&
+        isValidProfileFields();
+    }
+
+    function isValidCard() {
+      return request.resource.data.userId is string &&
+        request.resource.data.userId == request.auth.uid &&
+        isValidNullableString('name', 200) &&
+        isValidNullableString('cccd', 500) &&
+        isValidNullableString('traderName', 200) &&
+        isValidNullableString('riceVariety', 200) &&
+        isValidNullableString('seasonLabel', 200) &&
+        isValidNullableString('qrToken', 500) &&
+        isValidNullableString('lockedByTraderId', 128) &&
+        isValidNullableString('deviceId', 200) &&
+        isValidNullableString('traderPhone', 50) &&
+        isValidNullableString('fieldAddress', 500) &&
+        isValidNullableString('weightInputMode', 50) &&
+        isValidOptionalTimestamp('date') &&
+        isValidOptionalNumber('totalWeight') &&
+        isValidOptionalNumber('bagWeight') &&
+        isValidOptionalNumber('impurityWeight') &&
+        isValidOptionalNumber('netWeight') &&
+        isValidOptionalNumber('depositAmount') &&
+        isValidOptionalNumber('pricePerKg') &&
+        isValidOptionalNumber('totalAmount') &&
+        isValidOptionalNumber('paidAmount') &&
+        isValidOptionalNumber('remainingAmount') &&
+        isValidOptionalNumber('bagCount') &&
+        isValidOptionalNumber('moisturePercent') &&
+        isValidOptionalNumber('syncTimestamp') &&
+        isValidOptionalNumber('lastModifiedMs') &&
+        isValidOptionalNumber('localId') &&
+        isValidOptionalNumber('latitude') &&
+        isValidOptionalNumber('longitude') &&
+        isValidOptionalNumber('bagSampleCount') &&
+        isValidOptionalNumber('bagSampleTotalWeight') &&
+        isValidOptionalNumber('overpaidAmount') &&
+        isValidOptionalNumber('revision') &&
+        isValidOptionalBool('locked') &&
+        isValidOptionalBool('paid') &&
+        isValidOptionalBool('impurityIsPercent') &&
+        isValidOptionalBool('bagMethodIsSampling');
+    }
+
+    function isValidWeightEntry() {
+      return request.resource.data.userId is string &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.cardId is string &&
+        request.resource.data.cardId.size() > 0 &&
+        request.resource.data.cardId.size() <= 128 &&
+        isValidOptionalNumber('weight') &&
+        isValidOptionalNumber('bagWeight') &&
+        isValidOptionalNumber('impurityWeight') &&
+        isValidOptionalNumber('netWeight') &&
+        isValidOptionalNumber('timestamp') &&
+        isValidOptionalNumber('syncTimestamp') &&
+        isValidOptionalNumber('localId');
+    }
+
+    function isValidTransaction() {
+      return request.resource.data.userId is string &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.cardId is string &&
+        request.resource.data.cardId.size() > 0 &&
+        request.resource.data.cardId.size() <= 128 &&
+        isValidOptionalString('type', 1, 50) &&
+        isValidNullableString('description', 1000) &&
+        isValidOptionalTimestamp('date') &&
+        isValidOptionalNumber('amount') &&
+        isValidOptionalNumber('syncTimestamp') &&
+        isValidOptionalNumber('localId');
+    }
+
+    function isValidFeedbackCreate(feedbackId) {
+      return hasOnlyAllowedFields([
+          'id', 'userId', 'userName', 'userRole', 'message',
+          'timestamp', 'replyText', 'replyTimestamp', 'isReadByUser'
+        ]) &&
+        request.resource.data.userId is string &&
+        request.resource.data.userId == request.auth.uid &&
+        (!('id' in request.resource.data) ||
+          (request.resource.data.id is string && request.resource.data.id == feedbackId)) &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 4000 &&
+        (!('replyText' in request.resource.data) || request.resource.data.replyText == null) &&
+        (!('replyTimestamp' in request.resource.data) || request.resource.data.replyTimestamp == null) &&
+        request.resource.data.isReadByUser == true &&
+        isValidNullableString('userName', 200) &&
+        isValidNullableString('userRole', 50) &&
+        isValidOptionalNumber('timestamp');
+    }
+
+    function isValidFeedbackUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isReadByUser']) &&
+        request.resource.data.isReadByUser == true;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /profiles/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) && isValidProfileCreate(uid);
+      allow update: if isOwner(uid) && isValidProfileUpdate(uid);
+      allow delete: if false;
+    }
+
+    match /cards/{cardId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.userId == request.auth.uid ||
+         resource.data.lockedByTraderId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidCard();
+      allow update: if isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidCard();
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /weightEntries/{entryId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.userId == request.auth.uid ||
+         isLockedTraderForCard(resource.data.cardId));
+      allow create: if isAuthenticated() && isValidWeightEntry();
+      allow update: if isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidWeightEntry();
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /transactions/{txId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.userId == request.auth.uid ||
+         isLockedTraderForCard(resource.data.cardId));
+      allow create: if isAuthenticated() && isValidTransaction();
+      allow update: if isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidTransaction();
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /feedbacks/{feedbackId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidFeedbackCreate(feedbackId);
+      allow update: if isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidFeedbackUpdate();
+      allow delete: if false;
+    }
+
+    // Default deny-all fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

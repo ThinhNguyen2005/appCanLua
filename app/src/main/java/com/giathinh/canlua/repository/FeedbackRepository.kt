@@ -1,13 +1,14 @@
 package com.giathinh.canlua.repository
 
-import com.giathinh.canlua.BuildConfig
+import android.util.Log
 import com.giathinh.canlua.data.firestore.FirestoreFeedback
 import com.giathinh.canlua.data.remote.HttpClient
-import com.giathinh.canlua.util.ApiKeyObfuscator
+import com.giathinh.canlua.util.FirebaseRemoteConfigManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.channels.awaitClose
@@ -84,6 +85,8 @@ class FeedbackRepository @Inject constructor(
             snapshot.documents
                 .mapNotNull { it.toObject(FirestoreFeedback::class.java) }
                 .count { it.replyText != null }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             0
         }
@@ -114,6 +117,8 @@ class FeedbackRepository @Inject constructor(
             sendTelegramNotification(docRef.id, userName, userRole, messageText)
 
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -139,41 +144,40 @@ class FeedbackRepository @Inject constructor(
                 batch.commit().await()
             }
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private fun sendTelegramNotification(feedbackId: String, name: String, role: String, messageText: String) {
+    private suspend fun sendTelegramNotification(
+        feedbackId: String,
+        name: String,
+        role: String,
+        messageText: String
+    ) {
         try {
-            val roleName = if (role.uppercase() == "TRADER") "Thương lái" else "Nông dân"
-            val textMessage = """
-<b>📩 PHẢN HỒI MỚI TỪ APP CÂN LÚA</b>
-👤 <b>Người gửi:</b> $name (${roleName})
-💬 <b>Nội dung:</b> "$messageText"
+            val proxyUrl = FirebaseRemoteConfigManager.backendProxyUrl
+            if (proxyUrl.isBlank() || !proxyUrl.startsWith("https://")) return
 
-Ref: <code>${feedbackId}</code>
-──────────────────
-👉 <b>Trả lời:</b> Hãy nhấn giữ tin nhắn này và chọn <b>"Reply" (Trả lời)</b> để gửi câu trả lời về App cho user.
-            """.trimIndent()
-
-            val token = ApiKeyObfuscator.decode(BuildConfig.TELEGRAM_BOT_TOKEN)
-            val chatId = ApiKeyObfuscator.decode(BuildConfig.TELEGRAM_ADMIN_CHAT_ID)
-            
-            if (token.isEmpty() || chatId.isEmpty()) return
-
-            val url = "https://api.telegram.org/bot$token/sendMessage"
+            val idToken = auth.currentUser?.getIdToken(false)?.await()?.token.orEmpty()
+            if (idToken.isBlank()) return
 
             val body = mapOf(
-                "chat_id" to chatId,
-                "text" to textMessage,
-                "parse_mode" to "HTML"
+                "action" to "telegram_feedback",
+                "idToken" to idToken,
+                "feedbackId" to feedbackId,
+                "userName" to name,
+                "userRole" to role,
+                "message" to messageText
             )
-
-            httpClient.postJson<Map<String, Any>>(url, body)
+            httpClient.postJson<Map<String, Any>>(proxyUrl, body)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Không làm ảnh hưởng luồng gửi feedback chính nếu Telegram lỗi mạng
-            e.printStackTrace()
+            // Không làm ảnh hưởng luồng gửi feedback chính nếu proxy lỗi mạng
+            Log.w("FeedbackRepo", "Telegram proxy notification failed: ${e.message}")
         }
     }
 }

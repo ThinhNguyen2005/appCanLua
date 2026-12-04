@@ -23,10 +23,13 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -178,8 +181,8 @@ class SyncManagerTest {
 
         cases.forEachIndexed { index, c ->
             coEvery { cardDao.countUnsyncedCards(TEST_UID) } returns c.cards
-            coEvery { weightEntryDao.countUnsyncedWeightEntries() } returns c.entries
-            coEvery { transactionDao.countUnsyncedTransactions() } returns c.txs
+            coEvery { weightEntryDao.countUnsyncedWeightEntriesForOwner(TEST_UID) } returns c.entries
+            coEvery { transactionDao.countUnsyncedTransactionsForOwner(TEST_UID) } returns c.txs
             val pending = if (c.tombstones > 0) listOf(sampleTombstone()) else emptyList()
             coEvery { cardRepository.getPendingCloudDeletes(TEST_UID) } returns pending
 
@@ -386,7 +389,7 @@ class SyncManagerTest {
 
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) { cardDao.insertCard(any()) }
-        assertTrue(insertedCardSlot.captured.cccd?.startsWith("v2:") == true)
+        assertTrue(insertedCardSlot.captured.cccd?.startsWith("v3:") == true)
         assertEquals("082099123456", CccdCrypto.decrypt(insertedCardSlot.captured.cccd, TEST_UID))
         coVerify(exactly = 1) { cardDao.updateCard(match { it.id == 20L && it.name == "Cloud mới" }) }
         coVerify(exactly = 0) { cardDao.updateCard(match { it.id == 30L }) }
@@ -425,8 +428,108 @@ class SyncManagerTest {
             )
         }
         coVerify(exactly = 0) { cardRepository.replaceChildrenAtomic(30L, any(), any()) }
-        coVerify(exactly = 1) { cardRepository.updateCardCalculations(11L) }
-        coVerify(exactly = 0) { cardRepository.updateCardCalculations(30L) }
+        coVerify(exactly = 1) { cardRepository.recalculatePulledCard(11L, 5_000L) }
+        coVerify(exactly = 0) { cardRepository.recalculatePulledCard(30L, any()) }
+    }
+
+    @Test
+    fun `syncAll maps overpaidAmount and revision across push and pull`() = runTest {
+        val localCard = Card(
+            id = 51L,
+            ownerUid = TEST_UID,
+            name = "Trả dư",
+            cccd = "082099654321",
+            date = Date(1_000L),
+            overpaidAmount = 75_000.0,
+            revision = 4L,
+            lastModifiedMs = 5_000L
+        )
+        coEvery { cardRepository.getAllCards() } returns flowOf(listOf(localCard))
+        every { cardRepository.getWeightEntriesByCardId(51L) } returns flowOf(emptyList())
+        every { cardRepository.getTransactionsByCardId(51L) } returns flowOf(emptyList())
+        every { firestoreRepository.generateCardId() } returns "fs-51"
+
+        val pushedCardsSlot = slot<List<FirestoreCard>>()
+        coEvery {
+            firestoreRepository.executeBatchSync(capture(pushedCardsSlot), any(), any(), any(), any())
+        } returns Result.success(Unit)
+
+        val pushResult = syncManager.syncAll()
+        assertTrue(pushResult.isSuccess)
+        val pushedCard = pushedCardsSlot.captured.single()
+        assertEquals(75_000.0, pushedCard.overpaidAmount, 0.01)
+        assertEquals(4L, pushedCard.revision)
+        assertNotEquals("082099654321", pushedCard.cccd)
+        assertTrue(pushedCard.cccd?.startsWith("v3:") == true)
+        assertEquals("082099654321", CccdCrypto.decrypt(pushedCard.cccd, TEST_UID))
+
+        val pulledSlot = slot<Card>()
+        coEvery { firestoreRepository.getAllCards() } returns Result.success(
+            listOf(
+                FirestoreCard(
+                    id = "fs-pulled",
+                    name = "Cloud dư",
+                    date = Date(2_000L),
+                    overpaidAmount = 42_000.0,
+                    revision = 7L,
+                    lastModifiedMs = 9_000L
+                )
+            )
+        )
+        coEvery { cardDao.getByFirestoreId("fs-pulled") } returns null
+        coEvery { cardDao.findOrphanFirestoreMatch(any(), any(), any(), any()) } returns null
+        coEvery { cardDao.insertCard(capture(pulledSlot)) } returns 52L
+
+        val pullResult = syncManager.pullAllForCurrentUser()
+        assertTrue(pullResult.isSuccess)
+        assertEquals(42_000.0, pulledSlot.captured.overpaidAmount, 0.01)
+        assertEquals(7L, pulledSlot.captured.revision)
+    }
+
+    @Test
+    fun `pullAllForCurrentUser links newer orphan without overwriting local data`() = runTest {
+        val remoteOld = FirestoreCard(id = "fs-orphan", name = "Trùng", totalWeight = 100.0, lastModifiedMs = 1_000L)
+        val localNewer = Card(
+            id = 60L,
+            ownerUid = TEST_UID,
+            firestoreId = null,
+            name = "Trùng",
+            date = Date(1_000L),
+            totalWeight = 100.0,
+            lastModifiedMs = 5_000L
+        )
+        coEvery { firestoreRepository.getAllCards() } returns Result.success(listOf(remoteOld))
+        coEvery { cardDao.getByFirestoreId("fs-orphan") } returns null
+        coEvery { cardDao.findOrphanFirestoreMatch(TEST_UID, any(), "Trùng", 100.0) } returns localNewer
+
+        val result = syncManager.pullAllForCurrentUser()
+
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { cardDao.updateFirestoreId(60L, "fs-orphan") }
+        coVerify(exactly = 0) { cardDao.updateCard(match { it.id == 60L }) }
+        coVerify(exactly = 0) { cardRepository.replaceChildrenAtomic(60L, any(), any()) }
+    }
+
+    @Test
+    fun `syncAll serializes concurrent invocations via Mutex`() = runBlocking {
+        val activeCalls = AtomicInteger(0)
+        val maxConcurrent = AtomicInteger(0)
+        coEvery { firestoreRepository.getAllCards() } coAnswers {
+            val nowActive = activeCalls.incrementAndGet()
+            maxConcurrent.updateAndGet { prev -> maxOf(prev, nowActive) }
+            Thread.sleep(40)
+            activeCalls.decrementAndGet()
+            Result.success(emptyList())
+        }
+
+        val first = async { syncManager.syncAll() }
+        val second = async { syncManager.syncAll() }
+        val r1 = first.await()
+        val r2 = second.await()
+
+        assertTrue(r1.isSuccess)
+        assertTrue(r2.isSuccess)
+        assertEquals(1, maxConcurrent.get())
     }
 
     private companion object {

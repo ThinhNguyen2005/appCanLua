@@ -38,7 +38,11 @@ interface TransactionDao {
     @Query("UPDATE transactions SET firestoreId = :fsId WHERE id = :localId")
     suspend fun updateFirestoreId(localId: Long, fsId: String)
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE firestoreId IS NULL")
-    suspend fun countUnsyncedTransactions(): Int
+    @Query("""
+        SELECT COUNT(*) FROM transactions t
+        INNER JOIN cards c ON t.cardId = c.id
+        WHERE c.ownerUid = :uid AND (t.firestoreId IS NULL OR t.firestoreId = '')
+    """)
+    suspend fun countUnsyncedTransactionsForOwner(uid: String): Int
 }
 
