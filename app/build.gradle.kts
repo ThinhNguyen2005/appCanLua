@@ -17,39 +17,29 @@ val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val mapsApiKey: String = localProps.getProperty("MAPS_API_KEY", "")
-val backendProxyUrl: String = localProps.getProperty(
-    "BACKEND_PROXY_URL",
-    System.getenv("BACKEND_PROXY_URL") ?: ""
-)
-val supabaseUrl: String = localProps.getProperty("SUPABASE_URL", "")
-val supabaseAnonKey: String = localProps.getProperty("SUPABASE_ANON_KEY", "")
+fun readConfig(key: String): String =
+    localProps.getProperty(key)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(key)?.takeIf { it.isNotBlank() }
+        ?: ""
+
+val mapsApiKey: String = readConfig("MAPS_API_KEY")
+val backendProxyUrl: String = readConfig("BACKEND_PROXY_URL")
+val supabaseUrl: String = readConfig("SUPABASE_URL")
+val supabaseAnonKey: String = readConfig("SUPABASE_ANON_KEY")
 
 // Release keystore signing config — MUST come from local.properties or CI env vars, never debug keystore.
-val releaseStoreFile: String = localProps.getProperty(
-    "RELEASE_STORE_FILE",
-    System.getenv("RELEASE_STORE_FILE") ?: ""
-)
-val releaseStorePassword: String = localProps.getProperty(
-    "RELEASE_STORE_PASSWORD",
-    System.getenv("RELEASE_STORE_PASSWORD") ?: ""
-)
-val releaseKeyAlias: String = localProps.getProperty(
-    "RELEASE_KEY_ALIAS",
-    System.getenv("RELEASE_KEY_ALIAS") ?: ""
-)
-val releaseKeyPassword: String = localProps.getProperty(
-    "RELEASE_KEY_PASSWORD",
-    System.getenv("RELEASE_KEY_PASSWORD") ?: ""
-)
+val releaseStoreFile: String = readConfig("RELEASE_STORE_FILE")
+val releaseStorePassword: String = readConfig("RELEASE_STORE_PASSWORD")
+val releaseKeyAlias: String = readConfig("RELEASE_KEY_ALIAS")
+val releaseKeyPassword: String = readConfig("RELEASE_KEY_PASSWORD")
 val hasReleaseSigning = releaseStoreFile.isNotBlank() &&
     releaseStorePassword.isNotBlank() &&
     releaseKeyAlias.isNotBlank() &&
     releaseKeyPassword.isNotBlank()
 
 // AdMob — App ID + Native Ad Unit ID THẬT cho release (debug luôn dùng test ID chính thức của Google).
-val admobAppId: String = localProps.getProperty("ADMOB_APP_ID", "")
-val admobNativeUnitId: String = localProps.getProperty("ADMOB_NATIVE_UNIT_ID", "")
+val admobAppId: String = readConfig("ADMOB_APP_ID")
+val admobNativeUnitId: String = readConfig("ADMOB_NATIVE_UNIT_ID")
 val googleTestAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
 
 val hasMapsApiKey = mapsApiKey.isNotBlank() && !mapsApiKey.startsWith("YOUR_")
@@ -276,23 +266,23 @@ dependencies {
 // Vô hiệu hóa mọi task assembleRelease (kể cả bundleRelease) cho tới khi cấu hình đúng.
 val googleTestNativeUnitId = "ca-app-pub-3940256099942544/2247696110"
 val admobReleaseIdCheck = tasks.register("checkAdmobReleaseIds") {
-    description = "Chuc minh ADMOB_APP_ID / ADMOB_NATIVE_UNIT_ID that trong local.properties cho release."
+    description = "Verify real ADMOB_APP_ID / ADMOB_NATIVE_UNIT_ID from local.properties or environment variables for release."
     doLast {
         fun invalid(value: String, name: String): String? = when {
-            value.isBlank() -> "$name chua duoc cau hinh trong local.properties."
-            value.startsWith("YOUR_") || value.contains("XXXX", ignoreCase = true) || value.contains("PLACEHOLDER", ignoreCase = true) -> "$name van con gia tri placeholder."
+            value.isBlank() -> "$name is not configured in local.properties or environment variables."
+            value.startsWith("YOUR_") || value.contains("XXXX", ignoreCase = true) || value.contains("PLACEHOLDER", ignoreCase = true) -> "$name still contains a placeholder value."
             else -> null
         }
         val errors = listOfNotNull(
             invalid(admobAppId, "ADMOB_APP_ID"),
             invalid(admobNativeUnitId, "ADMOB_NATIVE_UNIT_ID"),
-            if (admobAppId == googleTestAdmobAppId) "ADMOB_APP_ID la test ID cua Google — khong duoc dung ban release." else null,
-            if (admobNativeUnitId == googleTestNativeUnitId) "ADMOB_NATIVE_UNIT_ID la test ID cua Google — khong duoc dung ban release." else null,
+            if (admobAppId == googleTestAdmobAppId) "ADMOB_APP_ID uses Google test ID — not allowed in release builds." else null,
+            if (admobNativeUnitId == googleTestNativeUnitId) "ADMOB_NATIVE_UNIT_ID uses Google test ID — not allowed in release builds." else null,
         )
         if (errors.isNotEmpty()) {
             throw GradleException(
                 "AdMob release config missing:\n  - " + errors.joinToString("\n  - ") +
-                    "\nAdd ADMOB_APP_ID / ADMOB_NATIVE_UNIT_ID into local.properties."
+                    "\nAdd ADMOB_APP_ID / ADMOB_NATIVE_UNIT_ID into local.properties or environment variables."
             )
         }
     }
