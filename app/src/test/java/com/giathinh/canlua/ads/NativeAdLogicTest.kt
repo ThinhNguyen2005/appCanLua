@@ -292,6 +292,55 @@ class NativeAdLogicTest {
         assertEquals(0, bridge.requestCount)
     }
 
+    @Test
+    fun `placements are isolated and destroying one placement preserves others`() {
+        val provider = eligibleProvider()
+        val bridge = FakeBridge()
+        val manager = NativeAdLoaderManager(provider, bridge)
+
+        manager.loadAd(NativeAdPlacement.MARKET)
+        bridge.callbacks[0].onNativeAdLoaded(mockNativeAd)
+
+        manager.loadAd(NativeAdPlacement.PROFILE)
+        bridge.callbacks[1].onNativeAdLoaded(mockReplacementAd)
+
+        assertEquals(2, bridge.requestCount)
+        assertTrue(manager.adStateFor(NativeAdPlacement.MARKET).value is NativeAdUiState.Success)
+        assertTrue(manager.adStateFor(NativeAdPlacement.PROFILE).value is NativeAdUiState.Success)
+        assertEquals(NativeAdUiState.Idle, manager.adStateFor(NativeAdPlacement.AI_CHAT).value)
+
+        manager.destroyAd(NativeAdPlacement.MARKET)
+
+        verify(exactly = 1) { mockNativeAd.destroy() }
+        verify(exactly = 0) { mockReplacementAd.destroy() }
+        assertEquals(NativeAdUiState.Idle, manager.adStateFor(NativeAdPlacement.MARKET).value)
+        assertTrue(manager.adStateFor(NativeAdPlacement.PROFILE).value is NativeAdUiState.Success)
+    }
+
+    @Test
+    fun `destroyAllAds destroys all active placement ads and resets every slot`() {
+        val provider = eligibleProvider()
+        val bridge = FakeBridge()
+        val manager = NativeAdLoaderManager(provider, bridge)
+        val aiChatAd: NativeAd = mockk(relaxed = true)
+
+        manager.loadAd(NativeAdPlacement.MARKET)
+        bridge.callbacks[0].onNativeAdLoaded(mockNativeAd)
+        manager.loadAd(NativeAdPlacement.PROFILE)
+        bridge.callbacks[1].onNativeAdLoaded(mockReplacementAd)
+        manager.loadAd(NativeAdPlacement.AI_CHAT)
+        bridge.callbacks[2].onNativeAdLoaded(aiChatAd)
+
+        manager.destroyAllAds()
+
+        verify(exactly = 1) { mockNativeAd.destroy() }
+        verify(exactly = 1) { mockReplacementAd.destroy() }
+        verify(exactly = 1) { aiChatAd.destroy() }
+        NativeAdPlacement.entries.forEach { placement ->
+            assertEquals(NativeAdUiState.Idle, manager.adStateFor(placement).value)
+        }
+    }
+
     private fun loadError(): LoadAdError = mockk<LoadAdError>(relaxed = true) {
         every { message } returns "Simulated no-fill"
         every { code } returns LoadAdError.ErrorCode.NO_FILL

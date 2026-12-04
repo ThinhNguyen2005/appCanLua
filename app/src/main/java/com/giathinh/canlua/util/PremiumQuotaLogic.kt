@@ -1,5 +1,19 @@
 package com.giathinh.canlua.util
 
+enum class SeasonAiLockReason {
+    OLDER_SEASON,
+    ALL_SEASONS,
+    SEASON_QUOTA_USED,
+}
+
+sealed interface SeasonAiAccess {
+    data object NoData : SeasonAiAccess
+    data object FullAccess : SeasonAiAccess
+    data class FreeLatestSeason(val cardCount: Int) : SeasonAiAccess
+    data class FreeSamplePreview(val sampleCardCount: Int, val totalCardCount: Int) : SeasonAiAccess
+    data class Locked(val reason: SeasonAiLockReason, val totalCardCount: Int) : SeasonAiAccess
+}
+
 /**
  * Logic pure cho Premium daily quota — extract khỏi `PremiumState` (vốn couple
  * với `Context` + `SharedPreferences`) để test được bằng JVM unit test, không
@@ -8,6 +22,68 @@ package com.giathinh.canlua.util
  * `PremiumState` gọi các function này rồi mới persist sang prefs.
  */
 object PremiumQuotaLogic {
+
+    const val FREE_SEASON_AI_MAX_CARDS = 3
+    const val FREE_SEASON_AI_LIMIT_PER_SEASON = 1
+
+    /**
+     * Đánh giá quyền phân tích mùa vụ bằng AI ở Tab Tôi:
+     * - Không có phiếu (`cardCount <= 0`) -> `NoData`.
+     * - Premium -> `FullAccess`.
+     * - Free + chọn "Tất cả" (`selectedSeason` blank) -> `Locked(ALL_SEASONS)`.
+     * - Free + chọn vụ cũ hơn vụ mới nhất -> `Locked(OLDER_SEASON)`.
+     * - Free + đã dùng hết lượt miễn phí trong vụ -> `Locked(SEASON_QUOTA_USED)`.
+     * - Free + vụ hiện tại có > 3 phiếu -> `FreeSamplePreview(3, cardCount)`.
+     * - Free + vụ hiện tại có 1..3 phiếu -> `FreeLatestSeason(cardCount)`.
+     */
+    fun evaluateSeasonAiAccess(
+        isPremium: Boolean,
+        selectedSeason: String?,
+        latestSeason: String?,
+        cardCount: Int,
+        usedCountForSeason: Int,
+        maxFreeCards: Int = FREE_SEASON_AI_MAX_CARDS,
+        maxFreeRunsPerSeason: Int = FREE_SEASON_AI_LIMIT_PER_SEASON,
+    ): SeasonAiAccess = when {
+        cardCount <= 0 -> SeasonAiAccess.NoData
+        isPremium -> SeasonAiAccess.FullAccess
+        selectedSeason.isNullOrBlank() -> SeasonAiAccess.Locked(SeasonAiLockReason.ALL_SEASONS, cardCount)
+        latestSeason != null && selectedSeason != latestSeason ->
+            SeasonAiAccess.Locked(SeasonAiLockReason.OLDER_SEASON, cardCount)
+        usedCountForSeason >= maxFreeRunsPerSeason ->
+            SeasonAiAccess.Locked(SeasonAiLockReason.SEASON_QUOTA_USED, cardCount)
+        cardCount > maxFreeCards -> SeasonAiAccess.FreeSamplePreview(maxFreeCards, cardCount)
+        else -> SeasonAiAccess.FreeLatestSeason(cardCount)
+    }
+
+    /**
+     * Tách phần mở đầu ngắn gọn của markdown AI để hiển thị teaser trước khi khóa mờ.
+     */
+    fun splitPreviewMarkdown(
+        markdown: String,
+        maxPreviewLines: Int = 2,
+        maxChars: Int = 180,
+    ): Pair<String, Boolean> {
+        val normalized = markdown.trim()
+        if (normalized.isEmpty()) return "" to false
+
+        val lines = normalized.lines().filter { it.isNotBlank() }
+        val takenLines = lines.take(maxPreviewLines).joinToString("\n")
+        val clipped = if (takenLines.length > maxChars) {
+            val raw = takenLines.take(maxChars)
+            val lastSpace = raw.lastIndexOf(' ')
+            if (lastSpace > maxChars / 2) raw.take(lastSpace).trimEnd() else raw.trimEnd()
+        } else {
+            takenLines
+        }
+        val hasMoreLines = lines.size > maxPreviewLines
+        val hasClippedChars = clipped.length < takenLines.length
+        return if (hasMoreLines || hasClippedChars) {
+            "$clipped..." to true
+        } else {
+            clipped to false
+        }
+    }
 
     /**
      * Tính daily count mới khi rollover. Nếu `savedDate != todayKey` → ngày

@@ -46,6 +46,7 @@ object PremiumState {
     private const val KEY_DAILY_DATE = "daily_counter_date"
     private const val KEY_AI_DAILY_COUNT = "ai_daily_created_count"
     private const val KEY_AI_DAILY_DATE = "ai_daily_counter_date"
+    private const val KEY_ANALYZED_SEASONS = "season_ai_analyzed_set"
 
     /** Key prefs để user không bị apply early adopter nhiều lần. */
     private const val KEY_EARLY_ADOPTER_APPLIED = "early_adopter_applied"
@@ -99,6 +100,10 @@ object PremiumState {
     /** Số lượt chat AI hôm nay (counter chỉ tăng). */
     private val _dailyAiQueries = MutableStateFlow(0)
     val dailyAiQueries: StateFlow<Int> = _dailyAiQueries.asStateFlow()
+
+    /** Danh sách các mùa vụ user Free đã chạy phân tích AI ít nhất 1 lần. */
+    private val _analyzedSeasons = MutableStateFlow<Set<String>>(emptySet())
+    val analyzedSeasons: StateFlow<Set<String>> = _analyzedSeasons.asStateFlow()
 
     // shortcut: androidx.security:security-crypto 1.1.0 deprecated MasterKeys & EncryptedSharedPreferences;
     // keep existing encrypted prefs to preserve current users' local premium/early-adopter data, and migrate
@@ -228,6 +233,9 @@ object PremiumState {
         // Sync counter — auto reset nếu hôm nay khác ngày lưu trong prefs.
         _dailyCreated.value = readAndRolloverDailyCount(context)
         _dailyAiQueries.value = readAndRolloverDailyAiCount(context)
+        _analyzedSeasons.value = prefs.getStringSet(KEY_ANALYZED_SEASONS, emptySet())
+            ?.toSet()
+            ?: emptySet()
     }
 
     /**
@@ -302,6 +310,20 @@ object PremiumState {
             .apply()
         _dailyAiQueries.value = next
         return next
+    }
+
+    fun getSeasonAiUsageCount(season: String): Int =
+        if (season in _analyzedSeasons.value) 1 else 0
+
+    fun markSeasonAiAnalyzed(context: Context, season: String) {
+        if (season.isBlank()) return
+        val prefs = getEncryptedPrefs(context)
+        val existing = prefs.getStringSet(KEY_ANALYZED_SEASONS, emptySet()) ?: emptySet()
+        val updated = HashSet(existing).apply { add(season) }
+        prefs.edit()
+            .putStringSet(KEY_ANALYZED_SEASONS, updated)
+            .apply()
+        _analyzedSeasons.value = updated.toSet()
     }
 
     fun setPremium(context: Context, value: Boolean, plan: String? = null) {

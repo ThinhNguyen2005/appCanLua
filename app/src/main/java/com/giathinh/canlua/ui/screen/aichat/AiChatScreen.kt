@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -88,9 +89,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.heightIn
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ads.NativeAdUiState
+import com.giathinh.canlua.ui.component.market.NativeAdCard
 import com.giathinh.canlua.ui.theme.AppColors
+import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
 import com.giathinh.canlua.ui.util.AiMarkdownText
 import com.giathinh.canlua.ui.util.shake
+import com.giathinh.canlua.ui.viewmodel.AiChatUiState
 import com.giathinh.canlua.ui.viewmodel.AiChatViewModel
 import com.giathinh.canlua.ui.viewmodel.UiMessage
 import com.giathinh.canlua.ui.viewmodel.VoiceState
@@ -99,11 +104,38 @@ import com.giathinh.canlua.util.PremiumState
 import com.giathinh.canlua.util.TrackScreenRender
 import com.giathinh.canlua.util.SpeechRecognizerHelper
 
+private const val AI_CHAT_AD_CADENCE = 6
+
+/**
+ * Chọn duy nhất 1 vị trí neo (index tin nhắn) cho NativeAdCard trong luồng AI Chat:
+ * - Màn chào (<= 1 tin): hiển thị sau tin chào (index 0).
+ * - Giai đoạn đầu hỏi đáp (2..5 tin): không chèn quảng cáo để tránh gián đoạn.
+ * - Cuộc trò chuyện dài (>= 6 tin): đặt sau mốc 6 tin nhắn gần nhất để không gắn trùng NativeAd.
+ */
+internal fun computeAiChatAdAnchorIndex(messageCount: Int): Int? = when {
+    messageCount <= 1 -> 0
+    messageCount < AI_CHAT_AD_CADENCE -> null
+    else -> ((messageCount / AI_CHAT_AD_CADENCE) * AI_CHAT_AD_CADENCE) - 1
+}
+
 private val PRESET_RES_IDS = listOf(
     R.string.ai_chat_preset_1,
     R.string.ai_chat_preset_2,
     R.string.ai_chat_preset_3,
     R.string.ai_chat_preset_4
+)
+
+@androidx.compose.runtime.Immutable
+private data class AiChatActions(
+    val onLoadAd: () -> Unit,
+    val onSelectPreset: (String) -> Unit,
+    val onClearVoiceError: () -> Unit,
+    val onClearError: () -> Unit,
+    val onInputChange: (String) -> Unit,
+    val onSend: () -> Unit,
+    val onStartVoice: () -> Unit,
+    val onStopVoice: () -> Unit,
+    val onCancelVoice: () -> Unit,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -113,153 +145,284 @@ fun AiChatScreen(
     onUpgradeClick: (() -> Unit)? = null
 ) {
     TrackScreenRender("ai_chat")
-    val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val voice by viewModel.voiceState.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
     val imeVisible = WindowInsets.isImeVisible
     val isGuestMode by viewModel.isGuestMode.collectAsStateWithLifecycle(initialValue = false)
     val isPremium by PremiumState.isPremium.collectAsStateWithLifecycle()
+    val nativeAdState by viewModel.nativeAdState.collectAsStateWithLifecycle()
 
     if (isGuestMode) {
         AiChatLockedScreen(onLoginClick = viewModel::disableGuestMode)
     } else {
-        var inputShakeTrigger by remember { mutableIntStateOf(0) }
-        var prevErrorMsg by remember { mutableStateOf<String?>(null) }
-        var prevRateLimited by remember { mutableStateOf(false) }
+        val actions = remember(viewModel) {
+            AiChatActions(
+                onLoadAd = { viewModel.loadNativeAd(forceReload = true) },
+                onSelectPreset = viewModel::usePresetPrompt,
+                onClearVoiceError = viewModel::clearVoiceError,
+                onClearError = viewModel::clearError,
+                onInputChange = viewModel::onInputChange,
+                onSend = viewModel::send,
+                onStartVoice = viewModel::startVoice,
+                onStopVoice = viewModel::stopVoice,
+                onCancelVoice = viewModel::cancelVoice
+            )
+        }
+        AiChatContent(
+            state = state,
+            voice = voice,
+            imeVisible = imeVisible,
+            isPremium = isPremium,
+            nativeAdState = nativeAdState,
+            actions = actions,
+            onUpgradeClick = onUpgradeClick
+        )
+    }
+}
 
-        LaunchedEffect(state.errorMessage, state.rateLimitSeconds > 0) {
-            val isRateLimited = state.rateLimitSeconds > 0
-            val hasNewError = state.errorMessage != null && state.errorMessage != prevErrorMsg
-            val startedRateLimit = isRateLimited && !prevRateLimited
-            if (hasNewError || startedRateLimit) {
+@Composable
+private fun AiChatContent(
+    state: AiChatUiState,
+    voice: VoiceState,
+    imeVisible: Boolean,
+    isPremium: Boolean,
+    nativeAdState: NativeAdUiState,
+    actions: AiChatActions,
+    onUpgradeClick: (() -> Unit)?
+) {
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+    var inputShakeTrigger by remember { mutableIntStateOf(0) }
+    var prevErrorMsg by remember { mutableStateOf<String?>(null) }
+    var prevRateLimited by remember { mutableStateOf(false) }
+
+    val adMilestone = state.messages.size / AI_CHAT_AD_CADENCE
+    LaunchedEffect(adMilestone, isPremium) {
+        if (adMilestone > 0 && !isPremium) {
+            actions.onLoadAd()
+        }
+    }
+
+    val loadedAd = if (!isPremium && !imeVisible) {
+        (nativeAdState as? NativeAdUiState.Success)?.nativeAd
+    } else {
+        null
+    }
+    val adAnchorIndex = if (loadedAd != null) computeAiChatAdAnchorIndex(state.messages.size) else null
+
+    LaunchedEffect(state.errorMessage, state.rateLimitSeconds > 0) {
+        val isRateLimited = state.rateLimitSeconds > 0
+        val hasNewError = state.errorMessage != null && state.errorMessage != prevErrorMsg
+        val startedRateLimit = isRateLimited && !prevRateLimited
+        if (hasNewError || startedRateLimit) {
+            inputShakeTrigger++
+            HapticUtil.error(context)
+        }
+        prevErrorMsg = state.errorMessage
+        prevRateLimited = isRateLimited
+    }
+
+    LaunchedEffect(state.messages.size, imeVisible, adAnchorIndex) {
+        if (state.messages.isNotEmpty()) {
+            val extraAd = if (adAnchorIndex != null) 1 else 0
+            val extraTyping = if (state.isStreaming) 1 else 0
+            listState.animateScrollToItem((state.messages.lastIndex + extraAd + extraTyping).coerceAtLeast(0))
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AppColors.Surface)
+            .imePadding()
+    ) {
+        AnimatedVisibility(visible = state.messages.size <= 1) {
+            AiChatPresetRow(
+                onSelectPreset = { text ->
+                    HapticUtil.tick(context)
+                    actions.onSelectPreset(text)
+                }
+            )
+        }
+
+        AiChatMessageList(
+            listState = listState,
+            messages = state.messages,
+            isStreaming = state.isStreaming,
+            loadedAd = loadedAd,
+            adAnchorIndex = adAnchorIndex,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        )
+
+        AiChatBanners(
+            voiceError = voice.error,
+            chatError = state.errorMessage,
+            rateLimitSeconds = state.rateLimitSeconds,
+            showUpgrade = !isPremium && onUpgradeClick != null,
+            onDismissVoiceError = actions.onClearVoiceError,
+            onDismissChatError = actions.onClearError,
+            onUpgrade = {
+                HapticUtil.tick(context)
+                onUpgradeClick?.invoke()
+            }
+        )
+
+        AiChatInputSection(
+            state = state,
+            voice = voice,
+            imeVisible = imeVisible,
+            shakeTrigger = inputShakeTrigger,
+            onTriggerError = {
                 inputShakeTrigger++
                 HapticUtil.error(context)
-            }
-            prevErrorMsg = state.errorMessage
-            prevRateLimited = isRateLimited
+            },
+            onSend = {
+                HapticUtil.tick(context)
+                actions.onSend()
+            },
+            actions = actions
+        )
+    }
+}
+
+@Composable
+private fun AiChatInputSection(
+    state: AiChatUiState,
+    voice: VoiceState,
+    imeVisible: Boolean,
+    shakeTrigger: Int,
+    onTriggerError: () -> Unit,
+    onSend: () -> Unit,
+    actions: AiChatActions,
+) {
+    val bottomPadding = if (imeVisible) {
+        0.dp
+    } else {
+        80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    }
+    Box(
+        modifier = Modifier.padding(bottom = bottomPadding)
+    ) {
+        InputBar(
+            value = state.input,
+            partial = voice.partial,
+            voice = voice,
+            shakeTrigger = shakeTrigger,
+            onValueChange = actions.onInputChange,
+            onSend = {
+                if (state.rateLimitSeconds > 0 || state.errorMessage != null) {
+                    onTriggerError()
+                } else {
+                    onSend()
+                }
+            },
+            onStartVoice = actions.onStartVoice,
+            onStopVoice = actions.onStopVoice,
+            onCancelVoice = actions.onCancelVoice,
+            isStreaming = state.isStreaming
+        )
+    }
+}
+
+
+@Composable
+private fun AiChatPresetRow(onSelectPreset: (String) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(PRESET_RES_IDS, key = { it }) { resId ->
+            val text = stringResource(resId)
+            PresetChip(
+                text = text,
+                onClick = { onSelectPreset(text) }
+            )
         }
+    }
+}
 
-        // Auto-scroll xuống tin nhắn cuối khi list grow hoặc khi keyboard mở/đóng.
-        // Thêm imeVisible vào key để khi user bắt đầu gõ, list tự cuộn lại đúng vị trí
-        // (không bị input bar che mất tin nhắn vừa gửi).
-        LaunchedEffect(state.messages.size, imeVisible) {
-            if (state.messages.isNotEmpty()) {
-                listState.animateScrollToItem(state.messages.size - 1)
-            }
-        }
+@Composable
+private fun AiChatBanners(
+    voiceError: String?,
+    chatError: String?,
+    rateLimitSeconds: Int,
+    showUpgrade: Boolean,
+    onDismissVoiceError: () -> Unit,
+    onDismissChatError: () -> Unit,
+    onUpgrade: () -> Unit,
+) {
+    AnimatedVisibility(visible = voiceError != null) {
+        VoiceErrorBanner(
+            message = voiceError.orEmpty(),
+            onDismiss = onDismissVoiceError
+        )
+    }
+    AnimatedVisibility(visible = chatError != null) {
+        ChatErrorBanner(
+            message = chatError.orEmpty(),
+            showUpgrade = showUpgrade,
+            onUpgrade = onUpgrade,
+            onDismiss = onDismissChatError
+        )
+    }
+    AnimatedVisibility(visible = rateLimitSeconds > 0) {
+        RateLimitBanner(seconds = rateLimitSeconds)
+    }
+}
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(AppColors.Surface)
-                // imePadding ở root → toàn bộ content (LazyColumn + InputBar) co theo IME
-                // đồng bộ với keyboard animation. Kết hợp với MainScreen ẩn bottom bar khi
-                // imeVisible → không còn gap thừa giữa Input và keyboard.
-                .imePadding()
-        ) {
-
-        // Preset prompts (chỉ hiển thị khi mới mở chat)
-        AnimatedVisibility(visible = state.messages.size <= 1) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(PRESET_RES_IDS, key = { it }) { resId ->
-                    val text = stringResource(resId)
-                    PresetChip(
-                        text = text,
-                        onClick = {
-                            HapticUtil.tick(context)
-                            viewModel.usePresetPrompt(text)
-                        }
+@Composable
+private fun AiChatMessageList(
+    listState: LazyListState,
+    messages: List<UiMessage>,
+    isStreaming: Boolean,
+    loadedAd: NativeAd?,
+    adAnchorIndex: Int?,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (adAnchorIndex != null && loadedAd != null) {
+            if (messages.isEmpty()) {
+                item(key = "ai_chat_native_ad") {
+                    NativeAdCard(nativeAd = loadedAd)
+                }
+            } else {
+                val splitAt = (adAnchorIndex + 1).coerceAtMost(messages.size)
+                items(messages.take(splitAt), key = { it.id }) { msg ->
+                    MessageBubble(
+                        msg = msg,
+                        modifier = Modifier.animateItem()
+                    )
+                }
+                item(key = "ai_chat_native_ad") {
+                    NativeAdCard(nativeAd = loadedAd)
+                }
+                items(messages.drop(splitAt), key = { it.id }) { msg ->
+                    MessageBubble(
+                        msg = msg,
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(state.messages, key = { it.id }) { msg ->
+        } else {
+            items(messages, key = { it.id }) { msg ->
                 MessageBubble(
                     msg = msg,
                     modifier = Modifier.animateItem()
                 )
             }
-            if (state.isStreaming) {
-                item { TypingIndicator() }
-            }
         }
-
-        // Voice error banner — auto dismiss khi state IDLE
-        AnimatedVisibility(visible = voice.error != null) {
-            VoiceErrorBanner(
-                message = voice.error.orEmpty(),
-                onDismiss = viewModel::clearVoiceError
-            )
-        }
-
-        // Error / daily quota banner
-        AnimatedVisibility(visible = state.errorMessage != null) {
-            ChatErrorBanner(
-                message = state.errorMessage.orEmpty(),
-                showUpgrade = !isPremium && onUpgradeClick != null,
-                onUpgrade = {
-                    HapticUtil.tick(context)
-                    onUpgradeClick?.invoke()
-                },
-                onDismiss = viewModel::clearError
-            )
-        }
-
-        // Cooldown countdown banner
-        AnimatedVisibility(visible = state.rateLimitSeconds > 0) {
-            RateLimitBanner(seconds = state.rateLimitSeconds)
-        }
-
-        // Khi IME đóng, BottomBar overlay (capsule + nav inset) đang chiếm đáy →
-        // InputBar phải nâng 88dp để không bị che. IME mở → BottomBar ẩn ở
-        // MainScreen, imePadding của Column đã đẩy InputBar dán sát bàn phím.
-        val imeOpen = WindowInsets.isImeVisible
-        val bottomPadding = if (imeOpen) {
-            0.dp
-        } else {
-            80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        }
-        Box(
-            modifier = Modifier.padding(bottom = bottomPadding)
-        ) {
-            InputBar(
-                value = state.input,
-                partial = voice.partial,
-                voice = voice,
-                shakeTrigger = inputShakeTrigger,
-                onValueChange = viewModel::onInputChange,
-                onSend = {
-                    if (state.rateLimitSeconds > 0 || state.errorMessage != null) {
-                        inputShakeTrigger++
-                        HapticUtil.error(context)
-                    } else {
-                        HapticUtil.tick(context)
-                        viewModel.send()
-                    }
-                },
-                onStartVoice = viewModel::startVoice,
-                onStopVoice = viewModel::stopVoice,
-                onCancelVoice = viewModel::cancelVoice,
-                isStreaming = state.isStreaming
-            )
-        }
+        if (isStreaming) {
+            item { TypingIndicator() }
         }
     }
 }
-
 
 @Composable
 private fun PresetChip(text: String, onClick: () -> Unit) {

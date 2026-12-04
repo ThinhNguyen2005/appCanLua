@@ -316,6 +316,15 @@
     <string name="ai_insights_idle_body">Để AI đọc số liệu của vụ này và đưa ra phân tích về sản lượng, doanh thu, giống lúa hiệu quả, cùng khuyến nghị cho vụ tới.</string>
     <string name="ai_insights_analyze_action">Phân tích vụ này bằng AI</string>
     <string name="ai_insights_retry">Thử lại</string>
+    <string name="ai_insights_free_sample_badge">Miễn phí: xem thử %1$d/%2$d phiếu</string>
+    <string name="ai_insights_free_latest_badge">Miễn phí: còn 1 lượt phân tích cho vụ này</string>
+    <string name="ai_insights_partial_badge">Bản xem thử miễn phí (%1$d/%2$d phiếu)</string>
+    <string name="ai_insights_locked_title">Phân tích AI chuyên sâu · Premium</string>
+    <string name="ai_insights_locked_older_season">Bản miễn phí chỉ phân tích mùa vụ mới nhất. Nâng cấp Premium để phân tích và so sánh các vụ cũ.</string>
+    <string name="ai_insights_locked_all_seasons">Phân tích tổng hợp đa mùa vụ chỉ dành cho tài khoản Premium.</string>
+    <string name="ai_insights_locked_quota_used">Bạn đã dùng lượt phân tích AI miễn phí cho vụ này. Nâng cấp Premium để phân tích không giới hạn.</string>
+    <string name="ai_insights_unlock_full_action">Mở khóa phân tích đủ %1$d phiếu — Premium</string>
+    <string name="ai_insights_upgrade_premium_action">Nâng cấp Premium</string>
 
     <string name="popover_close">Đóng</string>
     <string name="popover_tap_to_close">Chạm để đóng</string>

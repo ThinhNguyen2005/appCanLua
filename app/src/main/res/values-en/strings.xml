@@ -276,6 +276,15 @@
     <string name="ai_insights_idle_body">Let AI read this crop\'s data to generate insights on yield, revenue, the most effective rice variety, and custom recommendations for the next season.</string>
     <string name="ai_insights_analyze_action">Analyze this harvest with AI</string>
     <string name="ai_insights_retry">Retry</string>
+    <string name="ai_insights_free_sample_badge">Free: sample %1$d/%2$d slips</string>
+    <string name="ai_insights_free_latest_badge">Free: 1 AI analysis remaining for this harvest</string>
+    <string name="ai_insights_partial_badge">Free sample preview (%1$d/%2$d slips)</string>
+    <string name="ai_insights_locked_title">Deep AI Insights · Premium</string>
+    <string name="ai_insights_locked_older_season">Free plan analyzes the latest harvest only. Upgrade to Premium to analyze and compare past seasons.</string>
+    <string name="ai_insights_locked_all_seasons">Multi-season combined analysis is exclusive to Premium.</string>
+    <string name="ai_insights_locked_quota_used">You have used your free AI analysis for this harvest. Upgrade to Premium for unlimited analyses.</string>
+    <string name="ai_insights_unlock_full_action">Unlock full %1$d-slip analysis — Premium</string>
+    <string name="ai_insights_upgrade_premium_action">Upgrade to Premium</string>
     <string name="popover_close">Close</string>
     <string name="popover_tap_to_close">Tap to close</string>
     <string name="sync_status_syncing">Syncing</string>

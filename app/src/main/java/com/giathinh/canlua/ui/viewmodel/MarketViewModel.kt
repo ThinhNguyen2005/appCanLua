@@ -25,6 +25,7 @@ import javax.inject.Inject
 import com.giathinh.canlua.ads.AdConsentManager
 import com.giathinh.canlua.ads.MobileAdsSdkState
 import com.giathinh.canlua.ads.NativeAdLoaderManager
+import com.giathinh.canlua.ads.NativeAdPlacement
 import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.util.PremiumState
 
@@ -49,7 +50,8 @@ class MarketViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    val nativeAdState: StateFlow<NativeAdUiState> = nativeAdLoaderManager.adState
+    val nativeAdState: StateFlow<NativeAdUiState> =
+        nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET)
 
     private val _selectedVariety = MutableStateFlow<String?>(null)
     private val _timeRangeDays = MutableStateFlow(7)
@@ -121,12 +123,12 @@ class MarketViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collect { eligibility ->
                 if (eligibility.adRemoved) {
-                    // Mất consent hoặc nâng Premium giữa phiên: hủy ad đang hiển thị
+                    // Mất consent hoặc nâng Premium giữa phiên: hủy toàn bộ ad đang hiển thị
                     // và vô hiệu hóa callback của request đang chạy.
-                    nativeAdLoaderManager.destroyAd()
+                    nativeAdLoaderManager.destroyAllAds()
                 }
                 if (eligibility.eligible) {
-                    nativeAdLoaderManager.loadAd()
+                    nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET)
                 }
             }
         }
@@ -198,10 +200,10 @@ class MarketViewModel @Inject constructor(
     }
 
     fun loadNativeAd(forceReload: Boolean = false) {
-        nativeAdLoaderManager.loadAd(forceReload)
+        nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET, forceReload)
     }
 
     override fun onCleared() {
-        nativeAdLoaderManager.destroyAd()
+        nativeAdLoaderManager.destroyAd(NativeAdPlacement.MARKET)
     }
 }

@@ -277,6 +277,15 @@
     <string name="ai_insights_idle_body">利用 AI 读取本茬收成数据，多维度洞察产量、收益、品种成效，并智能生成下一季的农技管理建议。</string>
     <string name="ai_insights_analyze_action">使用 AI 深度剖析本季</string>
     <string name="ai_insights_retry">重试</string>
+    <string name="ai_insights_free_sample_badge">免费版：试看 %1$d/%2$d 张磅单</string>
+    <string name="ai_insights_free_latest_badge">免费版：本季还剩 1 次 AI 分析</string>
+    <string name="ai_insights_partial_badge">免费试看版（%1$d/%2$d 张磅单）</string>
+    <string name="ai_insights_locked_title">AI 深度分析 · Premium</string>
+    <string name="ai_insights_locked_older_season">免费版仅支持分析最新一季。升级 Premium 即可分析并对比历史收成。</string>
+    <string name="ai_insights_locked_all_seasons">跨季汇总分析仅限 Premium 会员使用。</string>
+    <string name="ai_insights_locked_quota_used">本季免费 AI 分析次数已用完。升级 Premium 畅享无限次分析。</string>
+    <string name="ai_insights_unlock_full_action">解锁全部 %1$d 张磅单分析 — Premium</string>
+    <string name="ai_insights_upgrade_premium_action">升级 Premium</string>
     <string name="popover_close">关闭</string>
     <string name="popover_tap_to_close">点击关闭</string>
     <string name="sync_status_syncing">正在同步</string>
