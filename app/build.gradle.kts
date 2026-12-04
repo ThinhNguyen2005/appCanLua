@@ -37,10 +37,12 @@ val hasReleaseSigning = releaseStoreFile.isNotBlank() &&
     releaseKeyAlias.isNotBlank() &&
     releaseKeyPassword.isNotBlank()
 
-// AdMob — App ID + Native Ad Unit ID THẬT cho release (debug luôn dùng test ID chính thức của Google).
+// AdMob — App ID + Ad Unit IDs THẬT cho release (debug luôn dùng test ID chính thức của Google).
 val admobAppId: String = readConfig("ADMOB_APP_ID")
 val admobNativeUnitId: String = readConfig("ADMOB_NATIVE_UNIT_ID")
+val admobInterstitialUnitId: String = readConfig("ADMOB_INTERSTITIAL_UNIT_ID")
 val googleTestAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+val googleTestInterstitialUnitId = "ca-app-pub-3940256099942544/1033173712"
 
 val hasMapsApiKey = mapsApiKey.isNotBlank() && !mapsApiKey.startsWith("YOUR_")
 
@@ -78,6 +80,7 @@ android {
         // Mặc định = test ID (debug); release override bằng ID thật từ local.properties.
         buildConfigField("String", "ADMOB_APP_ID", "\"$googleTestAdmobAppId\"")
         buildConfigField("String", "ADMOB_NATIVE_UNIT_ID", "\"ca-app-pub-3940256099942544/2247696110\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"$googleTestInterstitialUnitId\"")
 
         // Maps API key tham chiếu trong AndroidManifest.xml qua placeholder ${MAPS_API_KEY}
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
@@ -109,9 +112,10 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
 
-            // Release dùng ID THẬT từ local.properties (ADMOB_APP_ID / ADMOB_NATIVE_UNIT_ID).
+            // Release dùng ID THẬT từ local.properties (ADMOB_APP_ID / ADMOB_NATIVE_UNIT_ID / ADMOB_INTERSTITIAL_UNIT_ID).
             buildConfigField("String", "ADMOB_APP_ID", "\"$admobAppId\"")
             buildConfigField("String", "ADMOB_NATIVE_UNIT_ID", "\"$admobNativeUnitId\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"$admobInterstitialUnitId\"")
             manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
         }
         debug {
@@ -277,8 +281,10 @@ val admobReleaseIdCheck = tasks.register("checkAdmobReleaseIds") {
         val errors = listOfNotNull(
             invalid(admobAppId, "ADMOB_APP_ID"),
             invalid(admobNativeUnitId, "ADMOB_NATIVE_UNIT_ID"),
+            if (admobInterstitialUnitId.isNotBlank()) invalid(admobInterstitialUnitId, "ADMOB_INTERSTITIAL_UNIT_ID") else null,
             if (admobAppId == googleTestAdmobAppId) "ADMOB_APP_ID uses Google test ID — not allowed in release builds." else null,
             if (admobNativeUnitId == googleTestNativeUnitId) "ADMOB_NATIVE_UNIT_ID uses Google test ID — not allowed in release builds." else null,
+            if (admobInterstitialUnitId == googleTestInterstitialUnitId) "ADMOB_INTERSTITIAL_UNIT_ID uses Google test ID — not allowed in release builds." else null,
         )
         if (errors.isNotEmpty()) {
             throw GradleException(

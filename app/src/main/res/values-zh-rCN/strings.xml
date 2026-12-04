@@ -1050,4 +1050,17 @@
     <string name="create_card_optional_filled_count">已填写 %1$d 项</string>
     <string name="create_card_cccd_counter">%1$d/12 位数字</string>
 
+    <!-- Behavior-driven Ads & Role Notices -->
+    <string name="ad_icon_content_desc">广告图标</string>
+    <string name="market_notice_trader_post_bid_title">发布您的收购报价</string>
+    <string name="market_notice_trader_post_bid_desc">更新今日稻谷收购价，方便附近农户联系出售。</string>
+    <string name="market_notice_trader_post_bid_cta">发布报价</string>
+    <string name="market_notice_trader_bids_active">您的收购报价展示中 · 升级 Premium 畅享无广告</string>
+    <string name="market_notice_farmer_rising">%1$d 个水稻品种价格呈上涨趋势 — 点击卡片查看走势图</string>
+    <string name="market_notice_farmer_tip">点击任意水稻品种查看 7–30 天价格走势图</string>
+    <string name="market_notice_premium_cta">升级</string>
+    <string name="market_notice_dismiss">隐藏提示</string>
+    <string name="trader_tx_unpaid_notice">还有 %1$d 张未结清凭证 — 点击筛选待结清</string>
+    <string name="ai_chat_upgrade_short">升级</string>
+
 </resources>

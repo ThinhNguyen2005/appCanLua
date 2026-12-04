@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,11 +58,17 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ads.AdPlacementPolicy
+import com.giathinh.canlua.ads.InterstitialTrigger
+import com.giathinh.canlua.ads.LocalInterstitialAdManager
+import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.data.model.Card
 import com.giathinh.canlua.repository.SyncStatus
 import com.giathinh.canlua.ui.component.CardItem
 import com.giathinh.canlua.ui.component.CreateCardBottomSheet
 import com.giathinh.canlua.ui.component.CreateCardMode
+import com.giathinh.canlua.ui.component.market.NativeAdCard
+import com.giathinh.canlua.ui.component.market.NativeAdStyle
 import com.giathinh.canlua.ui.component.cardlist.CardListCreateFab
 import com.giathinh.canlua.ui.component.cardlist.CardListEmptyState
 import com.giathinh.canlua.ui.component.cardlist.CardListFilterBar
@@ -90,6 +97,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
+import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
 
 private const val SCREEN_NAME_SCALE = "scale"
 private const val ROLE_TRADER = "TRADER"
@@ -98,6 +106,7 @@ private const val ROUTE_PREMIUM = "premium"
 private const val KEY_SUMMARY_HEADER = "summary_header"
 private const val KEY_FILTER_BAR = "filter_bar"
 private const val KEY_EMPTY = "empty"
+private const val KEY_CARD_LIST_FEED_AD = "card_list_feed_ad"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -140,9 +149,11 @@ fun CardListScreenContent(
     val lastSyncTime by syncViewModel.lastSyncTime.collectAsStateWithLifecycle()
     val isPremium by PremiumState.isPremium.collectAsStateWithLifecycle()
     val cardsToday by PremiumState.dailyCreated.collectAsStateWithLifecycle()
+    val nativeAdState by viewModel.nativeAdState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val appToast = LocalAppToast.current
+    val interstitialAdManager = LocalInterstitialAdManager.current
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
@@ -201,6 +212,18 @@ fun CardListScreenContent(
 
     val groupedCards = remember(cards) {
         cards.groupBy { card -> dateFormat.format(card.date) }
+    }
+    val loadedFeedAd = (nativeAdState as? NativeAdUiState.Success)?.nativeAd
+    val feedAdSlot = remember(groupedCards, isPremium, isTrader, loadedFeedAd) {
+        val ad = loadedFeedAd ?: return@remember null
+        val orderedIds = groupedCards.values.flatten().map { it.id }
+        val anchorId = AdPlacementPolicy.computeCardListAdAnchorCardId(
+            orderedCardIds = orderedIds,
+            isPremium = isPremium,
+            isTrader = isTrader,
+            hasLoadedAd = true
+        )
+        anchorId?.let { it to ad }
     }
     val todayCards = remember(groupedCards, todayDateStr) {
         groupedCards[todayDateStr].orEmpty()
@@ -422,18 +445,13 @@ fun CardListScreenContent(
                                             }
                                         }
                                     }
-                                    items(
-                                        items = cardsInDay,
-                                        key = { it.id }
-                                    ) { card ->
-                                        CardItem(
-                                            card = card,
-                                            onClick = onCardClick,
-                                            onDelete = onCardDelete,
-                                            modifier = Modifier.animateItem(),
-                                            onContinueWeigh = onContinueWeigh
-                                        )
-                                    }
+                                    dayCardsWithOptionalAd(
+                                        cardsInDay = cardsInDay,
+                                        feedAdSlot = feedAdSlot,
+                                        onCardClick = onCardClick,
+                                        onCardDelete = onCardDelete,
+                                        onContinueWeigh = onContinueWeigh
+                                    )
                                 }
                             }
                         }
@@ -493,6 +511,11 @@ fun CardListScreenContent(
                     role = if (isTrader) ROLE_TRADER else ROLE_FARMER,
                     hasGps = profileState?.region?.isNotBlank() == true
                 )
+                interstitialAdManager?.maybeShow(
+                    context = context,
+                    trigger = InterstitialTrigger.CARD_CREATED,
+                    isTrader = isTrader
+                )
             }
         )
     }
@@ -538,5 +561,48 @@ fun CardListScreenContent(
             selectedQuickFilter = quickFilter,
             onSelectQuickFilter = viewModel::setQuickFilter
         )
+    }
+}
+
+private fun LazyListScope.dayCardsWithOptionalAd(
+    cardsInDay: List<Card>,
+    feedAdSlot: Pair<Long, NativeAd>?,
+    onCardClick: (Long) -> Unit,
+    onCardDelete: (Card) -> Unit,
+    onContinueWeigh: (Long) -> Unit
+) {
+    val anchorId = feedAdSlot?.first
+    val splitIndex = if (anchorId != null) cardsInDay.indexOfFirst { it.id == anchorId } else -1
+    val slices = if (splitIndex >= 0) {
+        listOf(
+            cardsInDay.subList(0, splitIndex + 1),
+            cardsInDay.subList(splitIndex + 1, cardsInDay.size)
+        )
+    } else {
+        listOf(cardsInDay)
+    }
+    slices.forEachIndexed { sliceIndex, slice ->
+        if (slice.isNotEmpty()) {
+            items(items = slice, key = { it.id }) { card ->
+                CardItem(
+                    card = card,
+                    onClick = onCardClick,
+                    onDelete = onCardDelete,
+                    modifier = Modifier.animateItem(),
+                    onContinueWeigh = onContinueWeigh
+                )
+            }
+        }
+        if (sliceIndex == 0 && splitIndex >= 0 && feedAdSlot != null) {
+            item(key = KEY_CARD_LIST_FEED_AD) {
+                NativeAdCard(
+                    nativeAd = feedAdSlot.second,
+                    modifier = Modifier
+                        .padding(vertical = AppDimensions.SpacingXxs)
+                        .animateItem(),
+                    style = NativeAdStyle.FEED_INLINE
+                )
+            }
+        }
     }
 }

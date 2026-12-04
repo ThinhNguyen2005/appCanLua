@@ -1051,4 +1051,17 @@
     <string name="create_card_optional_filled_count">ໃສ່ແລ້ວ %1$d ລາຍການ</string>
     <string name="create_card_cccd_counter">%1$d/12 ຕົວເລກ</string>
 
+    <!-- Behavior-driven Ads & Role Notices -->
+    <string name="ad_icon_content_desc">ໄອຄອນໂຄສະນາ</string>
+    <string name="market_notice_trader_post_bid_title">ປະກາດລາຄາຮັບຊື້ຂອງທ່ານ</string>
+    <string name="market_notice_trader_post_bid_desc">ອັບເດດລາຄາເຂົ້າມື້ນີ້ ເພື່ອໃຫ້ຊາວກະສິກອນໃກ້ຄຽງຕິດຕໍ່ຂາຍໄດ້ງ່າຍ.</string>
+    <string name="market_notice_trader_post_bid_cta">ປະກາດລາຄາ</string>
+    <string name="market_notice_trader_bids_active">ລາຄາຮັບຊື້ຂອງທ່ານກຳລັງສະແດງ · ປິດໂຄສະນາດ້ວຍ Premium</string>
+    <string name="market_notice_farmer_rising">ແນວພັນເຂົ້າ %1$d ຊະນິດກຳລັງປັບລາຄາຂຶ້ນ — ແຕະໃສ່ບັດເພື່ອເບິ່ງກຣາຟ</string>
+    <string name="market_notice_farmer_tip">ແຕະໃສ່ແນວພັນເຂົ້າແຕ່ລະຊະນິດເພື່ອເບິ່ງກຣາຟລາຄາ 7–30 ວັນ</string>
+    <string name="market_notice_premium_cta">ອັບເກຣດ</string>
+    <string name="market_notice_dismiss">ເຊື່ອງການແຈ້ງເຕືອນ</string>
+    <string name="trader_tx_unpaid_notice">ຍັງເຫຼືອ %1$d ໃບບິນທີ່ຍັງຊຳລະບໍ່ຄົບ — ແຕະເພື່ອກັ່ນຕອງໃບຄ້າງຊຳລະ</string>
+    <string name="ai_chat_upgrade_short">ອັບເກຣດ</string>
+
 </resources>

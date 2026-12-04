@@ -1083,5 +1083,18 @@
     <string name="create_card_optional_filled_count">Đã điền %1$d mục</string>
     <string name="create_card_cccd_counter">%1$d/12 chữ số</string>
 
+    <!-- Behavior-driven Ads & Role Notices -->
+    <string name="ad_icon_content_desc">Biểu tượng quảng cáo</string>
+    <string name="market_notice_trader_post_bid_title">Đăng giá thu mua của bạn</string>
+    <string name="market_notice_trader_post_bid_desc">Cập nhật giá lúa hôm nay để nông dân quanh khu vực dễ liên hệ thu mua.</string>
+    <string name="market_notice_trader_post_bid_cta">Đăng giá</string>
+    <string name="market_notice_trader_bids_active">Bảng giá thu mua của bạn đang hiển thị · Gỡ quảng cáo với Premium</string>
+    <string name="market_notice_farmer_rising">%1$d giống lúa đang có xu hướng tăng giá — chạm vào thẻ để xem biểu đồ</string>
+    <string name="market_notice_farmer_tip">Chạm vào từng giống lúa để xem biểu đồ biến động giá 7–30 ngày</string>
+    <string name="market_notice_premium_cta">Nâng cấp</string>
+    <string name="market_notice_dismiss">Ẩn thông báo</string>
+    <string name="trader_tx_unpaid_notice">Còn %1$d phiếu chưa thanh toán đủ — Chạm để lọc phiếu còn nợ</string>
+    <string name="ai_chat_upgrade_short">Nâng cấp</string>
+
 </resources>
 

@@ -16,8 +16,15 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.giathinh.canlua.ads.AdConsentManager
+import com.giathinh.canlua.ads.MobileAdsSdkState
+import com.giathinh.canlua.ads.NativeAdLoaderManager
+import com.giathinh.canlua.ads.NativeAdPlacement
+import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.data.location.LocationProvider
 import com.giathinh.canlua.repository.SettingsRepository
+import com.giathinh.canlua.util.PremiumState
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Date
 
 enum class CardQuickFilter {
@@ -31,8 +38,41 @@ enum class CardQuickFilter {
 class CardListViewModel @Inject constructor(
     private val repository: SyncableCardRepository,
     private val settingsRepository: SettingsRepository,
-    private val locationProvider: LocationProvider
+    private val locationProvider: LocationProvider,
+    private val nativeAdLoaderManager: NativeAdLoaderManager,
+    private val adConsentManager: AdConsentManager
 ) : ViewModel() {
+
+    val nativeAdState: StateFlow<NativeAdUiState> =
+        nativeAdLoaderManager.adStateFor(NativeAdPlacement.CARD_LIST)
+
+    init {
+        observeAdRequirements()
+    }
+
+    private fun observeAdRequirements() {
+        viewModelScope.launch {
+            combine(
+                PremiumState.isPremium,
+                adConsentManager.canRequestAds,
+                adConsentManager.sdkState
+            ) { isPremium, canRequest, sdkState ->
+                AdsEligibility(
+                    eligible = !isPremium && canRequest && sdkState is MobileAdsSdkState.Ready,
+                    adRemoved = isPremium || !canRequest
+                )
+            }
+                .distinctUntilChanged()
+                .collect { eligibility ->
+                    if (eligibility.adRemoved) {
+                        nativeAdLoaderManager.destroyAllAds()
+                    }
+                    if (eligibility.eligible) {
+                        nativeAdLoaderManager.loadAd(NativeAdPlacement.CARD_LIST)
+                    }
+                }
+        }
+    }
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()

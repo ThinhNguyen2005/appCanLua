@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.giathinh.canlua.ads.AdConsentManager
+import com.giathinh.canlua.ads.InterstitialAdManager
+import com.giathinh.canlua.ads.LocalInterstitialAdManager
 import com.giathinh.canlua.data.model.AppThemeMode
 import com.giathinh.canlua.data.model.FontScale
 import com.giathinh.canlua.ui.MainScreen
@@ -66,6 +69,9 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var adConsentManager: AdConsentManager
 
+    @Inject
+    lateinit var interstitialAdManager: InterstitialAdManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -90,6 +96,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         PerformanceTracker.setActivity(this)
         adConsentManager.gatherConsent(this)
+        interstitialAdManager.startObserving()
 
         setContent {
             val settingsViewModel: SettingsViewModel = hiltViewModel()
@@ -106,16 +113,20 @@ class MainActivity : AppCompatActivity() {
             }
 
             CanLuaTheme(appThemeMode = appThemeMode, fontScale = fontScale) {
-                AppToastHost {
-                    CanLuaRootNavHost(
-                        authState = authState,
-                        isGuestMode = isGuestMode,
-                        isDataReady = isDataReady,
-                        pendingCardId = pendingCardId,
-                        onConsumeDeeplink = { pendingDeeplinkCardId.value = null },
-                        onSkipLogin = { settingsViewModel.setGuestMode(true) },
-                        onCompleteProfile = { authViewModel.markProfileCompleted() }
-                    )
+                CompositionLocalProvider(
+                    LocalInterstitialAdManager provides interstitialAdManager
+                ) {
+                    AppToastHost {
+                        CanLuaRootNavHost(
+                            authState = authState,
+                            isGuestMode = isGuestMode,
+                            isDataReady = isDataReady,
+                            pendingCardId = pendingCardId,
+                            onConsumeDeeplink = { pendingDeeplinkCardId.value = null },
+                            onSkipLogin = { settingsViewModel.setGuestMode(true) },
+                            onCompleteProfile = { authViewModel.markProfileCompleted() }
+                        )
+                    }
                 }
             }
         }

@@ -39,6 +39,8 @@ interface ConsentProvider {
     val isPrivacyOptionsRequired: StateFlow<Boolean>
     val sdkState: StateFlow<MobileAdsSdkState>
     val adUnitId: String
+    val interstitialAdUnitId: String
+        get() = ""
 
     fun initializeMobileAds()
     fun showPrivacyOptionsForm(activity: Activity, onDismissed: ((FormError?) -> Unit)? = null)
@@ -79,6 +81,9 @@ class AdConsentManager @Inject constructor(
     /** Test ID chính thức của Google cho debug; release override bằng ID thật (BuildConfig). */
     override val adUnitId: String =
         if (BuildConfig.DEBUG) "ca-app-pub-3940256099942544/2247696110" else BuildConfig.ADMOB_NATIVE_UNIT_ID
+
+    override val interstitialAdUnitId: String =
+        if (BuildConfig.DEBUG) "ca-app-pub-3940256099942544/1033173712" else BuildConfig.ADMOB_INTERSTITIAL_UNIT_ID
 
     /**
      * Thu thập sự đồng thuận UMP và khởi tạo MobileAds nếu được phép.

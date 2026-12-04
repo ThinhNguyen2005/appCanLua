@@ -64,6 +64,7 @@ class MarketViewModelTest {
         coEvery { marketRepository.seedMockDataIfEmpty() } returns Unit
         coEvery { marketRepository.refreshFromSupabase(any()) } returns Result.success(Unit)
         every { nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET) } returns MutableStateFlow(NativeAdUiState.Idle)
+        every { nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET_PRICES) } returns MutableStateFlow(NativeAdUiState.Idle)
         every { adConsentManager.canRequestAds } returns canRequestAdsFlow
         every { adConsentManager.sdkState } returns sdkStateFlow
         every { context.getString(R.string.market_connection_error) } returns "Lỗi kết nối"
@@ -179,6 +180,7 @@ class MarketViewModelTest {
         sdkStateFlow.value = MobileAdsSdkState.Ready
         advanceUntilIdle()
         verify(exactly = 1) { nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET, false) }
+        verify(exactly = 1) { nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET_PRICES, false) }
 
         setPremium(true)
         advanceUntilIdle()

@@ -53,6 +53,9 @@ class MarketViewModel @Inject constructor(
     val nativeAdState: StateFlow<NativeAdUiState> =
         nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET)
 
+    val pricesNativeAdState: StateFlow<NativeAdUiState> =
+        nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET_PRICES)
+
     private val _selectedVariety = MutableStateFlow<String?>(null)
     private val _timeRangeDays = MutableStateFlow(7)
     private val _isLoading = MutableStateFlow(true)
@@ -129,6 +132,7 @@ class MarketViewModel @Inject constructor(
                 }
                 if (eligibility.eligible) {
                     nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET)
+                    nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET_PRICES)
                 }
             }
         }
@@ -203,7 +207,12 @@ class MarketViewModel @Inject constructor(
         nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET, forceReload)
     }
 
+    fun loadPricesNativeAd(forceReload: Boolean = false) {
+        nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET_PRICES, forceReload)
+    }
+
     override fun onCleared() {
         nativeAdLoaderManager.destroyAd(NativeAdPlacement.MARKET)
+        nativeAdLoaderManager.destroyAd(NativeAdPlacement.MARKET_PRICES)
     }
 }

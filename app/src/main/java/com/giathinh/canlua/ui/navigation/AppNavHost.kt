@@ -88,7 +88,7 @@ fun AppNavHost(
 
         // === Tab 2: Thị Trường ===
         composable(BottomNavItem.MARKET.route) {
-            MarketScreen()
+            MarketScreen(onUpgradeClick = { navController.navigate("premium") })
         }
 
         // === Tab 3: AI Chat ===
