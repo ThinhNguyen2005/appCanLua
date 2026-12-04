@@ -277,6 +277,15 @@
     <string name="ai_insights_idle_body">អនុញ្ញាតឱ្យ AI អានទិន្នន័យរដូវកាលនេះ ដើម្បីផ្តល់ព័ត៌មានលម្អិតអំពីទិន្នផល ប្រាក់ចំណូល ពូជស្រូវដែលមានប្រសិទ្ធភាព និងអនុសាសន៍សម្រាប់រដូវកាលក្រោយ។</string>
     <string name="ai_insights_analyze_action">វិភាគរដូវកាលនេះជាមួយ AI</string>
     <string name="ai_insights_retry">ព្យាយាមម្តងទៀត</string>
+    <string name="ai_insights_free_sample_badge">ឥតគិតថ្លៃ៖ មើលគំរូ %1$d/%2$d បង្កាន់ដៃ</string>
+    <string name="ai_insights_free_latest_badge">ឥតគិតថ្លៃ៖ នៅសល់ 1 ដងសម្រាប់រដូវកាលនេះ</string>
+    <string name="ai_insights_partial_badge">ការមើលគំរូឥតគិតថ្លៃ (%1$d/%2$d បង្កាន់ដៃ)</string>
+    <string name="ai_insights_locked_title">ការវិភាគ AI ស៊ីជម្រៅ · Premium</string>
+    <string name="ai_insights_locked_older_season">គម្រោងឥតគិតថ្លៃវិភាគតែរដូវកាលថ្មីបំផុត។ ដំឡើងទៅ Premium ដើម្បីវិភាគ និងប្រៀបធៀបរដូវកាលចាស់។</string>
+    <string name="ai_insights_locked_all_seasons">ការវិភាគសរុបគ្រប់រដូវកាលសម្រាប់តែ Premium ប៉ុណ្ណោះ។</string>
+    <string name="ai_insights_locked_quota_used">អ្នកបានប្រើប្រាស់ការវិភាគ AI ឥតគិតថ្លៃសម្រាប់រដូវកាលនេះរួចហើយ។ ដំឡើងទៅ Premium ដើម្បីប្រើគ្មានដែនកំណត់។</string>
+    <string name="ai_insights_unlock_full_action">ដោះសោការវិភាគពេញ %1$d បង្កាន់ដៃ — Premium</string>
+    <string name="ai_insights_upgrade_premium_action">ដំឡើងទៅ Premium</string>
     <string name="popover_close">បិទ</string>
     <string name="popover_tap_to_close">ប៉ះដើម្បីបិទ</string>
     <string name="sync_status_syncing">កំពុងសមកាលកម្ម</string>

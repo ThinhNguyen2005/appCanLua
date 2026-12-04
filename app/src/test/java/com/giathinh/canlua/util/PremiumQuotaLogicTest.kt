@@ -116,4 +116,96 @@ class PremiumQuotaLogicTest {
         assertEquals(0, resetCount)
         assertFalse(PremiumQuotaLogic.hasReachedFreeQuota(resetCount, isPremium = false, maxPerDay = maxPerDay))
     }
+
+    // === evaluateSeasonAiAccess ===
+
+    @Test
+    fun `evaluateSeasonAiAccess enforces free gating across all branches`() {
+        assertEquals(
+            SeasonAiAccess.NoData,
+            PremiumQuotaLogic.evaluateSeasonAiAccess(
+                isPremium = false,
+                selectedSeason = "Hè Thu 2026",
+                latestSeason = "Hè Thu 2026",
+                cardCount = 0,
+                usedCountForSeason = 0
+            )
+        )
+        assertEquals(
+            SeasonAiAccess.FullAccess,
+            PremiumQuotaLogic.evaluateSeasonAiAccess(
+                isPremium = true,
+                selectedSeason = null,
+                latestSeason = "Hè Thu 2026",
+                cardCount = 25,
+                usedCountForSeason = 5
+            )
+        )
+        assertEquals(
+            SeasonAiAccess.Locked(SeasonAiLockReason.ALL_SEASONS, 10),
+            PremiumQuotaLogic.evaluateSeasonAiAccess(
+                isPremium = false,
+                selectedSeason = null,
+                latestSeason = "Hè Thu 2026",
+                cardCount = 10,
+                usedCountForSeason = 0
+            )
+        )
+        assertEquals(
+            SeasonAiAccess.Locked(SeasonAiLockReason.OLDER_SEASON, 3),
+            PremiumQuotaLogic.evaluateSeasonAiAccess(
+                isPremium = false,
+                selectedSeason = "Đông Xuân 2026",
+                latestSeason = "Hè Thu 2026",
+                cardCount = 3,
+                usedCountForSeason = 0
+            )
+        )
+        assertEquals(
+            SeasonAiAccess.Locked(SeasonAiLockReason.SEASON_QUOTA_USED, 3),
+            PremiumQuotaLogic.evaluateSeasonAiAccess(
+                isPremium = false,
+                selectedSeason = "Hè Thu 2026",
+                latestSeason = "Hè Thu 2026",
+                cardCount = 3,
+                usedCountForSeason = 1
+            )
+        )
+        assertEquals(
+            SeasonAiAccess.FreeSamplePreview(3, 12),
+            PremiumQuotaLogic.evaluateSeasonAiAccess(
+                isPremium = false,
+                selectedSeason = "Hè Thu 2026",
+                latestSeason = "Hè Thu 2026",
+                cardCount = 12,
+                usedCountForSeason = 0
+            )
+        )
+        assertEquals(
+            SeasonAiAccess.FreeLatestSeason(3),
+            PremiumQuotaLogic.evaluateSeasonAiAccess(
+                isPremium = false,
+                selectedSeason = "Hè Thu 2026",
+                latestSeason = "Hè Thu 2026",
+                cardCount = 3,
+                usedCountForSeason = 0
+            )
+        )
+    }
+
+    // === splitPreviewMarkdown ===
+
+    @Test
+    fun `splitPreviewMarkdown preserves short text and clips multi-line reports`() {
+        assertEquals("" to false, PremiumQuotaLogic.splitPreviewMarkdown("   "))
+
+        val shortText = "## Tóm tắt\nSản lượng ổn định."
+        assertEquals(shortText to false, PremiumQuotaLogic.splitPreviewMarkdown(shortText))
+
+        val longReport = "Dòng một về sản lượng.\nDòng hai về giá bán.\nDòng ba chi tiết sâu hơn.\nDòng bốn khuyến nghị."
+        val (preview, hasMore) = PremiumQuotaLogic.splitPreviewMarkdown(longReport, maxPreviewLines = 2)
+        assertTrue(hasMore)
+        assertTrue(preview.startsWith("Dòng một về sản lượng.\nDòng hai về giá bán."))
+        assertTrue(preview.endsWith("..."))
+    }
 }

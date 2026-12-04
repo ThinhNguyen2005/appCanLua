@@ -48,8 +48,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.giathinh.canlua.R
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.giathinh.canlua.ads.NativeAdUiState
+import com.giathinh.canlua.ui.component.market.NativeAdCard
 import com.giathinh.canlua.ui.navigation.BottomNavItem
 import com.giathinh.canlua.util.HapticUtil
+import com.giathinh.canlua.util.PremiumState
 import com.giathinh.canlua.ui.component.dashboard.AiInsightsCard
 import com.giathinh.canlua.ui.component.dashboard.ChartMetric
 import com.giathinh.canlua.ui.component.dashboard.KpiGrid
@@ -151,6 +154,8 @@ fun FarmerProfileScreenContent(
     isGuestMode: Boolean
 ) {
     val context = LocalContext.current
+    val isPremium by PremiumState.isPremium.collectAsStateWithLifecycle()
+    val profileAdState by dashboardViewModel.nativeAdState.collectAsStateWithLifecycle()
 
     // Lifetime stats cho QuickStatsGlassGrid (tổng tất cả vụ, không lọc theo season chip)
     // Luôn tính giá trị — hiển thị 0 cho tài khoản mới thay vì ẩn hoàn toàn grid
@@ -273,9 +278,21 @@ fun FarmerProfileScreenContent(
                     Box(modifier = Modifier.animateItem().padding(horizontal = 16.dp)) {
                         AiInsightsCard(
                             state = dash.aiAnalysis,
+                            access = dash.aiAccess,
                             onAnalyze = dashboardViewModel::analyzeWithAi,
-                            onReset = dashboardViewModel::resetAiAnalysis
+                            onReset = dashboardViewModel::resetAiAnalysis,
+                            onUpgradeClick = { navController.navigate("premium") }
                         )
+                    }
+                }
+
+                // ─── Behavior-safe Native Ad (ẩn với user Premium hoặc tài khoản chưa có vụ) ───
+                if (!isPremium && profileAdState is NativeAdUiState.Success) {
+                    val loadedAd = (profileAdState as NativeAdUiState.Success).nativeAd
+                    item(key = "profile_native_ad") {
+                        Box(modifier = Modifier.animateItem().padding(horizontal = 16.dp)) {
+                            NativeAdCard(nativeAd = loadedAd)
+                        }
                     }
                 }
             } else {

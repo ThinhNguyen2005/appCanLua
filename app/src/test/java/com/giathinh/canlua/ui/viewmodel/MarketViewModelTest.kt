@@ -1,10 +1,13 @@
 package com.giathinh.canlua.ui.viewmodel
 
 import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.giathinh.canlua.R
 import com.giathinh.canlua.ads.AdConsentManager
 import com.giathinh.canlua.ads.MobileAdsSdkState
 import com.giathinh.canlua.ads.NativeAdLoaderManager
+import com.giathinh.canlua.ads.NativeAdPlacement
 import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.data.model.PricePoint
 import com.giathinh.canlua.data.model.RicePrice
@@ -16,6 +19,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
@@ -59,7 +63,7 @@ class MarketViewModelTest {
         every { marketRepository.getAllPrices() } returns pricesFlow
         coEvery { marketRepository.seedMockDataIfEmpty() } returns Unit
         coEvery { marketRepository.refreshFromSupabase(any()) } returns Result.success(Unit)
-        every { nativeAdLoaderManager.adState } returns MutableStateFlow(NativeAdUiState.Idle)
+        every { nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET) } returns MutableStateFlow(NativeAdUiState.Idle)
         every { adConsentManager.canRequestAds } returns canRequestAdsFlow
         every { adConsentManager.sdkState } returns sdkStateFlow
         every { context.getString(R.string.market_connection_error) } returns "Lỗi kết nối"
@@ -69,8 +73,12 @@ class MarketViewModelTest {
         }
     }
 
+    private val createdViewModels = mutableListOf<ViewModel>()
+
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
         setPremium(false)
         Dispatchers.resetMain()
     }
@@ -88,7 +96,7 @@ class MarketViewModelTest {
         nativeAdLoaderManager = nativeAdLoaderManager,
         adConsentManager = adConsentManager,
         context = context
-    )
+    ).also { createdViewModels.add(it) }
 
     @Test
     fun `filters by variety and trend case-insensitively and clearFilters restores full list`() = runTest(testDispatcher) {
@@ -163,17 +171,17 @@ class MarketViewModelTest {
     fun `ad eligibility automatically loads ad when consented and ready, and destroys ad on Premium upgrade`() = runTest(testDispatcher) {
         createViewModel()
         advanceUntilIdle()
-        // Initial state has canRequestAds = false -> destroyAd called, loadAd not called
-        verify(atLeast = 1) { nativeAdLoaderManager.destroyAd() }
-        verify(exactly = 0) { nativeAdLoaderManager.loadAd(any()) }
+        // Initial state has canRequestAds = false -> destroyAllAds called, loadAd not called
+        verify(atLeast = 1) { nativeAdLoaderManager.destroyAllAds() }
+        verify(exactly = 0) { nativeAdLoaderManager.loadAd(any<NativeAdPlacement>(), any<Boolean>()) }
 
         canRequestAdsFlow.value = true
         sdkStateFlow.value = MobileAdsSdkState.Ready
         advanceUntilIdle()
-        verify(exactly = 1) { nativeAdLoaderManager.loadAd(false) }
+        verify(exactly = 1) { nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET, false) }
 
         setPremium(true)
         advanceUntilIdle()
-        verify(atLeast = 2) { nativeAdLoaderManager.destroyAd() }
+        verify(atLeast = 2) { nativeAdLoaderManager.destroyAllAds() }
     }
 }

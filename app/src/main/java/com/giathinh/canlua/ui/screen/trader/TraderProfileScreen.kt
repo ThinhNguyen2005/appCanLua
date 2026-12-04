@@ -46,7 +46,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.ui.component.dashboard.AiInsightsCard
+import com.giathinh.canlua.ui.component.market.NativeAdCard
 import com.giathinh.canlua.ui.component.dashboard.ChartMetric
 import com.giathinh.canlua.ui.component.dashboard.KpiGrid
 import com.giathinh.canlua.ui.component.dashboard.KpiGridItem
@@ -70,6 +72,7 @@ import com.giathinh.canlua.ui.viewmodel.DashboardViewModel
 import com.giathinh.canlua.ui.viewmodel.ProfileViewModel
 import com.giathinh.canlua.ui.viewmodel.TraderTransactionsViewModel
 import com.giathinh.canlua.util.HapticUtil
+import com.giathinh.canlua.util.PremiumState
 import com.giathinh.canlua.util.TrackScreenRender
 import com.google.firebase.auth.FirebaseAuth
 
@@ -141,6 +144,8 @@ fun TraderProfileScreenContent(
     isGuestMode: Boolean
 ) {
     val context = LocalContext.current
+    val isPremium by PremiumState.isPremium.collectAsStateWithLifecycle()
+    val profileAdState by dashboardViewModel.nativeAdState.collectAsStateWithLifecycle()
     val profile by profileViewModel.profile.collectAsStateWithLifecycle(initialValue = null)
     val traderTransactionsState by traderTransactionsViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -286,6 +291,7 @@ fun TraderProfileScreenContent(
                     Box(modifier = Modifier.animateItem().padding(horizontal = 16.dp)) {
                         AiInsightsCard(
                             state = dash.aiAnalysis,
+                            access = dash.aiAccess,
                             onAnalyze = {
                                 HapticUtil.tick(context)
                                 dashboardViewModel.analyzeWithAi()
@@ -293,8 +299,19 @@ fun TraderProfileScreenContent(
                             onReset = {
                                 HapticUtil.tick(context)
                                 dashboardViewModel.resetAiAnalysis()
-                            }
+                            },
+                            onUpgradeClick = { navController.navigate("premium") }
                         )
+                    }
+                }
+
+                // ─── Behavior-safe Native Ad (ẩn với user Premium hoặc tài khoản chưa có vụ) ───
+                if (!isPremium && profileAdState is NativeAdUiState.Success) {
+                    val loadedAd = (profileAdState as NativeAdUiState.Success).nativeAd
+                    item(key = "profile_native_ad") {
+                        Box(modifier = Modifier.animateItem().padding(horizontal = 16.dp)) {
+                            NativeAdCard(nativeAd = loadedAd)
+                        }
                     }
                 }
             }

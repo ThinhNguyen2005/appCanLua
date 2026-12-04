@@ -3,6 +3,11 @@ package com.giathinh.canlua.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ads.ConsentProvider
+import com.giathinh.canlua.ads.MobileAdsSdkState
+import com.giathinh.canlua.ads.NativeAdLoaderManager
+import com.giathinh.canlua.ads.NativeAdPlacement
+import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.data.model.Profile
 import com.giathinh.canlua.data.model.RicePrice
 import com.giathinh.canlua.data.remote.ai.ChatMessage
@@ -20,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,8 +68,13 @@ class AiChatViewModel @Inject constructor(
     private val knowledgeBase: KnowledgeBaseRepository,
     private val stt: SpeechRecognizerHelper,
     private val settingsRepository: SettingsRepository,
+    private val nativeAdLoaderManager: NativeAdLoaderManager,
+    private val consentProvider: ConsentProvider,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
 ) : ViewModel() {
+
+    val nativeAdState: StateFlow<NativeAdUiState> =
+        nativeAdLoaderManager.adStateFor(NativeAdPlacement.AI_CHAT)
 
     val isGuestMode: StateFlow<Boolean> = settingsRepository.guestMode
         .stateIn(
@@ -144,6 +155,35 @@ class AiChatViewModel @Inject constructor(
                 }
             }
         }
+        observeAdRequirements()
+    }
+
+    private fun observeAdRequirements() {
+        viewModelScope.launch {
+            combine(
+                PremiumState.isPremium,
+                consentProvider.canRequestAds,
+                consentProvider.sdkState
+            ) { isPremium, canRequest, sdkState ->
+                AdsEligibility(
+                    eligible = !isPremium && canRequest && sdkState is MobileAdsSdkState.Ready,
+                    adRemoved = isPremium || !canRequest
+                )
+            }
+                .distinctUntilChanged()
+                .collect { eligibility ->
+                    if (eligibility.adRemoved) {
+                        nativeAdLoaderManager.destroyAllAds()
+                    }
+                    if (eligibility.eligible) {
+                        nativeAdLoaderManager.loadAd(NativeAdPlacement.AI_CHAT)
+                    }
+                }
+        }
+    }
+
+    fun loadNativeAd(forceReload: Boolean = false) {
+        nativeAdLoaderManager.loadAd(NativeAdPlacement.AI_CHAT, forceReload)
     }
 
     private fun currentAudience(): KnowledgeBaseRepository.Audience =
@@ -263,6 +303,7 @@ class AiChatViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        nativeAdLoaderManager.destroyAd(NativeAdPlacement.AI_CHAT)
         stt.release()
         super.onCleared()
     }

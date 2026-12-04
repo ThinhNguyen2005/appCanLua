@@ -277,6 +277,15 @@
     <string name="ai_insights_idle_body">ໃຫ້ AI ອ່ານຂໍ້ມູນລະດູການນີ້ເພື່ອໃຫ້ຂໍ້ມູນເຈາະເລິກກ່ຽວກັບຜົນຜະລິດ, ລາຍໄດ້, ແນວພັນເຂົ້າທີ່ມີປະສິດທិພາບ ແລະ ຄຳແນະນຳຕົວຈິງສຳລັບລະດູການໜ້າ.</string>
     <string name="ai_insights_analyze_action">ວິເຄາະລະດູການນີ້ດ້ວຍ AI</string>
     <string name="ai_insights_retry">ລອງໃໝ່</string>
+    <string name="ai_insights_free_sample_badge">ຟຣີ: ເບິ່ງຕົວຢ່າງ %1$d/%2$d ໃບບິນ</string>
+    <string name="ai_insights_free_latest_badge">ຟຣີ: ເຫຼືອ 1 ຄັ້ງສຳລັບລະດູການນີ້</string>
+    <string name="ai_insights_partial_badge">ຕົວຢ່າງຟຣີ (%1$d/%2$d ໃບບິນ)</string>
+    <string name="ai_insights_locked_title">ການວິເຄາະ AI ເຊີງເລິກ · Premium</string>
+    <string name="ai_insights_locked_older_season">ແພັກເກດຟຣີວິເຄາະໄດ້ສະເພາະລະດູການຫຼ້າສຸດ. ອັບເກຣດເປັນ Premium ເພື່ອວິເຄາະ ແລະ ປຽບທຽບລະດູການເກົ່າ.</string>
+    <string name="ai_insights_locked_all_seasons">ການວິເຄາະລວມຫຼາຍລະດູການມີໃຫ້ສະເພາະ Premium.</string>
+    <string name="ai_insights_locked_quota_used">ທ່ານໄດ້ໃຊ້ສິດວິເຄາະ AI ຟຣີສຳລັບລະດູການນີ້ແລ້ວ. ອັບເກຣດເປັນ Premium ເພື່ອວິເຄາະບໍ່ຈຳກັດ.</string>
+    <string name="ai_insights_unlock_full_action">ປົດລັອກການວິເຄາະຄົບ %1$d ໃບບິນ — Premium</string>
+    <string name="ai_insights_upgrade_premium_action">ອັບເກຣດເປັນ Premium</string>
     <string name="popover_close">ປິດ</string>
     <string name="popover_tap_to_close">ແຕະເພື່ອປິດ</string>
     <string name="sync_status_syncing">ກຳລັງຊິງຄ໌</string>

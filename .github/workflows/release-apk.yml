@@ -94,8 +94,22 @@ jobs:
           mkdir -p app
           echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
 
+      - name: Resolve Release Version Name
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          raw_tag=""
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            raw_tag="$GITHUB_REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            raw_tag="$INPUT_TAG"
+          fi
+          echo "name=${raw_tag#v}" >> "$GITHUB_OUTPUT"
+
       - name: Build Signed Release APK
         env:
+          RELEASE_VERSION_NAME: ${{ steps.version.outputs.name }}
           RELEASE_STORE_FILE: release-keystore.jks
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}

@@ -4,6 +4,8 @@ import com.giathinh.canlua.ads.AdConsentManager
 import com.giathinh.canlua.ads.ConsentProvider
 import com.giathinh.canlua.ads.NativeAdLoaderBridge
 import com.giathinh.canlua.ads.SdkNativeAdLoaderBridge
+import com.giathinh.canlua.util.PremiumSeasonAiQuotaStore
+import com.giathinh.canlua.util.SeasonAiQuotaStore
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -27,4 +29,8 @@ abstract class AdsModule {
     @Binds
     @Singleton
     abstract fun bindNativeAdLoaderBridge(impl: SdkNativeAdLoaderBridge): NativeAdLoaderBridge
+
+    @Binds
+    @Singleton
+    abstract fun bindSeasonAiQuotaStore(impl: PremiumSeasonAiQuotaStore): SeasonAiQuotaStore
 }
