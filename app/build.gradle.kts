@@ -63,7 +63,8 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = gitCommitCount
-        versionName = "1.0.$gitCommitCount"
+        val releaseVersionName = readConfig("RELEASE_VERSION_NAME").removePrefix("v").trim()
+        versionName = releaseVersionName.ifBlank { "1.0.$gitCommitCount" }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
