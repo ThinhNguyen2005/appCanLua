@@ -6,7 +6,7 @@
 - Before editing, inspect affected callers, tests, fixtures, resources, and configuration. For bugs, trace callers and fix the root cause where the behavior is defined. Update affected callers and tests in the same change.
 - Give functions one responsibility and use names that reveal intent. Prefer guard clauses to deep nesting. Keep related code together and use comments to explain decisions the code cannot show.
 - Preserve unrelated working-tree changes. Keep validation at trust boundaries, error handling that protects user data, and accessibility behavior intact during refactors.
-- Verify the changed behavior through its normal entry point. For new nontrivial logic, use a focused regression test or assertion if existing checks leave it uncovered. Run relevant tests and Detekt for the code touched. Report actual results, checks not run, and material risks.
+- Verify the changed behavior through its normal entry point. For new nontrivial logic, use a focused regression test or assertion if existing checks leave it uncovered. Before committing, pushing, or opening a PR on any code, resource, Gradle, or workflow change, **MUST** run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ci_check.ps1` (mirrors GitHub CI: git hygiene, secret scan, 5-locale XML parity, Detekt, Lint, Unit Tests, and Debug APK build; add `-IncludeRelease` before pushing a release tag). Report actual results, checks not run, and material risks.
 - Record known shortcuts as `shortcut: <limit>, <when to upgrade>`.
 
 ## 2. Internationalization & Localization
