@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Inventory
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material3.Button
@@ -337,6 +338,20 @@ fun TraderProfileScreenContent(
                         onClick = {
                             HapticUtil.tick(context)
                             navController.navigate("trader_transactions")
+                        }
+                    )
+                }
+            }
+
+            item(key = "trader_map_row") {
+                Box(modifier = Modifier.animateItem().padding(horizontal = 16.dp)) {
+                    ProfileNavigationRow(
+                        icon = Icons.Outlined.Map,
+                        title = stringResource(R.string.map_placeholder_title),
+                        subtitle = stringResource(R.string.nav_map_row_subtitle),
+                        onClick = {
+                            HapticUtil.tick(context)
+                            navController.navigate("trader_map")
                         }
                     )
                 }

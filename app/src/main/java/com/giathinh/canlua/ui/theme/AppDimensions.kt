@@ -35,5 +35,5 @@ object AppDimensions {
     val FormMaxWidth = 440.dp
 
     // ── Bottom Navigation ─────────────────────────────────────────────────────
-    val BottomBarHeight = 80.dp
+    val BottomBarHeight = 70.dp
 }

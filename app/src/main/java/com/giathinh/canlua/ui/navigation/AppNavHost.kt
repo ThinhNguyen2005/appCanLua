@@ -34,7 +34,8 @@ fun AppNavHost(
     startDestination: String = BottomNavItem.SCALE.route,
     modifier: Modifier = Modifier,
     deeplinkCardId: String? = null,
-    onDeeplinkConsumed: () -> Unit = {}
+    onDeeplinkConsumed: () -> Unit = {},
+    onOpenCreateCard: () -> Unit = {}
 ) {
     LaunchedEffect(deeplinkCardId) {
         val validCardId = deeplinkCardId?.toLongOrNull()
@@ -59,7 +60,10 @@ fun AppNavHost(
     ) {
         // === Tab 1: Cân Lúa ===
         composable(BottomNavItem.SCALE.route) {
-            CardListScreen(navController = navController)
+            CardListScreen(
+                navController = navController,
+                onOpenCreateCard = onOpenCreateCard
+            )
         }
 
         composable("card_detail/{cardId}") { backStackEntry ->

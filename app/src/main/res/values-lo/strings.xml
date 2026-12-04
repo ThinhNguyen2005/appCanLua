@@ -1086,4 +1086,9 @@
     <string name="market_filter_apply_count">ເບິ່ງ %1$d ຜົນໄດ້ຮັບ</string>
     <string name="market_filter_range_with_count">%1$s (%2$d)</string>
 
+    <!-- Compact Bottom Nav & Quick Add -->
+    <string name="nav_add_card">ສ້າງໃບບິນຊັ່ງໃໝ່</string>
+    <string name="nav_map_row_subtitle">ເບິ່ງພິກັດ GPS ຈຸດຮັບຊື້ເທິງແຜນທີ່</string>
+    <string name="card_created_toast">ສ້າງໃບບິນຊັ່ງໃໝ່ແລ້ວ</string>
+
 </resources>

@@ -59,15 +59,25 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.giathinh.canlua.ads.InterstitialTrigger
+import com.giathinh.canlua.ads.LocalInterstitialAdManager
 import com.giathinh.canlua.ui.component.BottomBarItemSpec
+import com.giathinh.canlua.ui.component.CreateCardBottomSheet
+import com.giathinh.canlua.ui.component.CreateCardMode
 import com.giathinh.canlua.ui.component.ModernBottomBar
 import com.giathinh.canlua.ui.component.OfflineStatusBanner
+import com.giathinh.canlua.ui.component.cardlist.PremiumQuotaDialog
 import com.giathinh.canlua.ui.component.weight.HelpBottomSheet
 import com.giathinh.canlua.ui.component.weight.WeighOptionsSheet
+import com.giathinh.canlua.ui.feedback.LocalAppToast
 import com.giathinh.canlua.ui.navigation.AppNavHost
 import com.giathinh.canlua.ui.navigation.BottomNavItem
 import com.giathinh.canlua.ui.theme.AppColors
+import com.giathinh.canlua.ui.util.BottomBarVisibility
+import com.giathinh.canlua.ui.viewmodel.CardListViewModel
 import com.giathinh.canlua.ui.viewmodel.SettingsViewModel
+import com.giathinh.canlua.util.AnalyticsHelper
+import com.giathinh.canlua.util.PremiumState
 import com.giathinh.canlua.repository.WeighDefaults
 
 /**
@@ -144,6 +154,18 @@ fun MainScreen(deeplinkCardId: String? = null) {
     val hasUnreadFeedback = unreadFeedbackCount > 0
     val showWeighOptionsSheet = remember { mutableStateOf(false) }
     val showHelpSheet = remember { mutableStateOf(false) }
+    var showCreateCardSheet by remember { mutableStateOf(false) }
+    var showPremiumQuotaDialog by remember { mutableStateOf(false) }
+    val isPremium by PremiumState.isPremium.collectAsStateWithLifecycle()
+    val cardsToday by PremiumState.dailyCreated.collectAsStateWithLifecycle()
+    val onOpenCreateCard: () -> Unit = {
+        if (!isPremium && cardsToday >= PremiumState.FREE_CARDS_PER_DAY) {
+            showPremiumQuotaDialog = true
+            AnalyticsHelper.premiumGateShown(cardsToday)
+        } else {
+            showCreateCardSheet = true
+        }
+    }
     
     // Determine nav items based on role
     val navItems = if (isTrader) BottomNavItem.traderNavItems else BottomNavItem.farmerNavItems
@@ -208,6 +230,7 @@ fun MainScreen(deeplinkCardId: String? = null) {
             "settings" -> com.giathinh.canlua.R.string.topbar_settings
             "sync_status" -> com.giathinh.canlua.R.string.topbar_sync_status
             "trader_transactions" -> com.giathinh.canlua.R.string.topbar_trader_transactions
+            "trader_map" -> com.giathinh.canlua.R.string.nav_map
             else -> currentTab?.labelRes
                 ?: if (isProfileRoute) com.giathinh.canlua.R.string.nav_account else null
         }
@@ -224,7 +247,8 @@ fun MainScreen(deeplinkCardId: String? = null) {
     val topBarSubtitle = if (topBarSubtitleRes != null) stringResource(topBarSubtitleRes) else null
 
     val showTopBar = (isOnTabScreen && currentRoute != BottomNavItem.MARKET.route) ||
-        currentRoute == "trader_transactions"
+        currentRoute == "trader_transactions" ||
+        currentRoute == "trader_map"
 
     // Drawer state cho AI Chat đã được gỡ bỏ hoàn toàn.
 
@@ -240,7 +264,8 @@ fun MainScreen(deeplinkCardId: String? = null) {
         BottomNavItem.SCALE.route,
         BottomNavItem.ACCOUNT.route,
         BottomNavItem.TRADER_PROFILE.route,
-        "trader_transactions"
+        "trader_transactions",
+        "trader_map"
     )
     val scrollBehavior = remember(currentRoute) {
         if (currentRoute in pinnedRoutes) rawPinnedBehavior else rawEnterAlwaysBehavior
@@ -274,7 +299,7 @@ fun MainScreen(deeplinkCardId: String? = null) {
                     },
                     navigationIcon = {
                         when (currentRoute) {
-                            "trader_transactions" -> IconButton(onClick = {
+                            "trader_transactions", "trader_map" -> IconButton(onClick = {
                                 HapticUtil.tick(context)
                                 navController.popBackStack()
                             }) {
@@ -367,7 +392,8 @@ fun MainScreen(deeplinkCardId: String? = null) {
                     startDestination = navItems.first().route,
                     modifier = Modifier.fillMaxSize(),
                     deeplinkCardId = currentDeeplinkCardId,
-                    onDeeplinkConsumed = { currentDeeplinkCardId = null }
+                    onDeeplinkConsumed = { currentDeeplinkCardId = null },
+                    onOpenCreateCard = onOpenCreateCard
                 )
 
                 androidx.compose.animation.AnimatedVisibility(
@@ -402,7 +428,9 @@ fun MainScreen(deeplinkCardId: String? = null) {
                                     restoreState = true
                                 }
                             }
-                        }
+                        },
+                        onAddClick = onOpenCreateCard,
+                        addContentDescription = stringResource(com.giathinh.canlua.R.string.nav_add_card)
                     )
                 }
             }
@@ -422,6 +450,106 @@ fun MainScreen(deeplinkCardId: String? = null) {
             onDismiss = { showHelpSheet.value = false }
         )
     }
+
+    QuickCreateCardHost(
+        visible = showCreateCardSheet,
+        isTrader = isTrader,
+        isPremium = isPremium,
+        profileName = profile?.name.orEmpty(),
+        profilePhone = profile?.phone.orEmpty(),
+        hasGpsRegion = profile?.region?.isNotBlank() == true,
+        onDismiss = { showCreateCardSheet = false },
+        onNavigateToScale = {
+            if (currentRoute != BottomNavItem.SCALE.route) {
+                navController.navigate(BottomNavItem.SCALE.route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+    )
+
+    if (showPremiumQuotaDialog) {
+        PremiumQuotaDialog(
+            cardsToday = cardsToday,
+            freeLimit = PremiumState.FREE_CARDS_PER_DAY,
+            onUpgrade = {
+                showPremiumQuotaDialog = false
+                navController.navigate("premium")
+            },
+            onDismiss = { showPremiumQuotaDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun QuickCreateCardHost(
+    visible: Boolean,
+    isTrader: Boolean,
+    isPremium: Boolean,
+    profileName: String,
+    profilePhone: String,
+    hasGpsRegion: Boolean,
+    onDismiss: () -> Unit,
+    onNavigateToScale: () -> Unit,
+    cardListViewModel: CardListViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+) {
+    if (!visible) return
+
+    val context = LocalContext.current
+    val appToast = LocalAppToast.current
+    val interstitialAdManager = LocalInterstitialAdManager.current
+    val suggestedVarieties by cardListViewModel.suggestedRiceVarieties.collectAsStateWithLifecycle()
+    val defaultRoleLabel = if (isTrader) {
+        stringResource(com.giathinh.canlua.R.string.trader)
+    } else {
+        stringResource(com.giathinh.canlua.R.string.farmer)
+    }
+    val ownerName = profileName.takeIf { it.isNotBlank() } ?: defaultRoleLabel
+    val cardCreatedMsg = stringResource(com.giathinh.canlua.R.string.card_created_toast)
+
+    CreateCardBottomSheet(
+        ownerName = ownerName,
+        suggestedVarieties = suggestedVarieties,
+        mode = if (isTrader) CreateCardMode.TRADER else CreateCardMode.FARMER,
+        onDismiss = onDismiss,
+        onCreate = { counterpartyName, counterpartyPhone, variety, season, moisture, price, deposit, cccd, impurityWeight, recordLocation ->
+            val cardName = if (isTrader) counterpartyName else ownerName
+            val cardTraderName = if (isTrader) ownerName else counterpartyName
+            val cardTraderPhone = if (isTrader) profilePhone else counterpartyPhone
+            cardListViewModel.createNewCard(
+                name = cardName,
+                cccd = cccd,
+                traderName = cardTraderName,
+                pricePerKg = price,
+                depositAmount = deposit,
+                riceVariety = variety,
+                moisturePercent = moisture,
+                seasonLabel = season,
+                traderPhone = cardTraderPhone,
+                impurityWeight = impurityWeight,
+                recordLocation = recordLocation
+            )
+            if (!isPremium) {
+                PremiumState.incrementDailyCreated(context)
+            }
+            AnalyticsHelper.cardCreated(
+                role = if (isTrader) "TRADER" else "FARMER",
+                hasGps = hasGpsRegion
+            )
+            appToast.success(cardCreatedMsg)
+            BottomBarVisibility.reset()
+            onNavigateToScale()
+            interstitialAdManager?.maybeShow(
+                context = context,
+                trigger = InterstitialTrigger.CARD_CREATED,
+                isTrader = isTrader
+            )
+        }
+    )
 }
 
 @Composable
