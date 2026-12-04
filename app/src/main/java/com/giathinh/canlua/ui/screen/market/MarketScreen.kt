@@ -102,6 +102,8 @@ import com.giathinh.canlua.ads.AdPlacementPolicy
 import com.giathinh.canlua.ads.InterstitialTrigger
 import com.giathinh.canlua.ads.LocalInterstitialAdManager
 import com.giathinh.canlua.ads.NativeAdUiState
+import com.giathinh.canlua.ui.component.market.MarketPriceFilterBar
+import com.giathinh.canlua.ui.component.market.MarketPriceFilterSheet
 import com.giathinh.canlua.ui.component.market.NativeAdCard
 import com.giathinh.canlua.ui.component.market.NativeAdStyle
 import com.giathinh.canlua.ui.component.market.NewsSection
@@ -109,6 +111,8 @@ import com.giathinh.canlua.ui.component.market.RicePriceCard
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.util.BottomBarVisibility
 import com.giathinh.canlua.ui.util.isScrollingUp
+import com.giathinh.canlua.ui.viewmodel.MarketPriceRange
+import com.giathinh.canlua.ui.viewmodel.MarketPriceSort
 import com.giathinh.canlua.ui.viewmodel.MarketViewModel
 import com.giathinh.canlua.ui.viewmodel.NewsViewModel
 import com.giathinh.canlua.ui.viewmodel.ProfileViewModel
@@ -169,6 +173,7 @@ fun MarketScreenContent(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val refreshError by viewModel.refreshError.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val filterOptions by viewModel.filterOptions.collectAsStateWithLifecycle()
     
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     val activePage by remember { derivedStateOf { pagerState.currentPage } }
@@ -197,6 +202,11 @@ fun MarketScreenContent(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
+    val priceFilterSheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    var showPriceFilterSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -367,6 +377,7 @@ fun MarketScreenContent(
                         prices = prices,
                         isLoading = isLoading,
                         filter = filter,
+                        filterOptions = filterOptions,
                         isTrader = isTrader,
                         isPremium = isPremium,
                         pricesNativeAdState = pricesNativeAdState,
@@ -375,6 +386,11 @@ fun MarketScreenContent(
                         onRefresh = onRefreshPrices,
                         onSelectTrend = onSelectTrend,
                         onFilterVariety = onFilterVariety,
+                        onOpenFilterSheet = { showPriceFilterSheet = true },
+                        onClearPriceRange = { viewModel.setPriceRangeFilter(MarketPriceRange.ALL) },
+                        onClearSort = { viewModel.setPriceSort(MarketPriceSort.DEFAULT) },
+                        onClearRiceType = { viewModel.setRiceTypeFilter(null) },
+                        onClearRegion = { viewModel.setRegionFilter(null) },
                         onClearFilters = onClearFilters,
                         onEditBid = onEditBid,
                         onDeleteBid = onDeleteBid,
@@ -386,6 +402,28 @@ fun MarketScreenContent(
                     )
                 }
             }
+        }
+    }
+
+    if (showPriceFilterSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showPriceFilterSheet = false },
+            sheetState = priceFilterSheetState,
+            containerColor = AppColors.Surface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            MarketPriceFilterSheet(
+                filter = filter,
+                filterOptions = filterOptions,
+                resultCount = prices.size,
+                onSelectSort = viewModel::setPriceSort,
+                onSelectPriceRange = viewModel::setPriceRangeFilter,
+                onSelectRiceType = viewModel::setRiceTypeFilter,
+                onSelectRegion = viewModel::setRegionFilter,
+                onSelectTrend = viewModel::setTrendFilter,
+                onClearAll = viewModel::clearFilters,
+                onDismiss = { showPriceFilterSheet = false }
+            )
         }
     }
 
@@ -581,6 +619,7 @@ private fun PricesPage(
     prices: List<com.giathinh.canlua.data.model.RicePrice>,
     isLoading: Boolean,
     filter: com.giathinh.canlua.ui.viewmodel.MarketFilter,
+    filterOptions: com.giathinh.canlua.ui.viewmodel.MarketFilterOptions,
     isTrader: Boolean,
     isPremium: Boolean,
     pricesNativeAdState: NativeAdUiState,
@@ -589,6 +628,11 @@ private fun PricesPage(
     onRefresh: () -> Unit,
     onSelectTrend: (String?) -> Unit,
     onFilterVariety: (String?) -> Unit = {},
+    onOpenFilterSheet: () -> Unit = {},
+    onClearPriceRange: () -> Unit = {},
+    onClearSort: () -> Unit = {},
+    onClearRiceType: () -> Unit = {},
+    onClearRegion: () -> Unit = {},
     onClearFilters: () -> Unit = {},
     onEditBid: (FirestoreRicePrice) -> Unit,
     onDeleteBid: (String) -> Unit,
@@ -652,11 +696,33 @@ private fun PricesPage(
                 }
             }
 
-            item {
+            item(key = "market_price_filter_bar") {
+                MarketPriceFilterBar(
+                    filter = filter,
+                    quickVarieties = filterOptions.quickVarieties,
+                    onSearchQueryChange = onFilterVariety,
+                    onSelectQuickVariety = { variety ->
+                        val next = if (filter.variety.equals(variety, ignoreCase = true)) {
+                            null
+                        } else {
+                            variety
+                        }
+                        onFilterVariety(next)
+                    },
+                    onOpenFilterSheet = onOpenFilterSheet,
+                    onClearPriceRange = onClearPriceRange,
+                    onClearSort = onClearSort,
+                    onClearRiceType = onClearRiceType,
+                    onClearRegion = onClearRegion,
+                    onClearAll = onClearFilters
+                )
+            }
+
+            item(key = "market_trend_chips") {
                 FilterChipsRow(
                     selectedTrend = filter.trend,
                     onSelectTrend = onSelectTrend,
-                    hasActiveFilter = filter.trend != null || filter.variety != null,
+                    hasActiveFilter = filter.hasActiveFilters,
                     onClearFilters = onClearFilters
                 )
             }
@@ -673,7 +739,7 @@ private fun PricesPage(
             } else if (prices.isEmpty()) {
                 item {
                     MarketPricesEmptyState(
-                        isFiltered = filter.trend != null || filter.variety != null,
+                        isFiltered = filter.hasActiveFilters,
                         onClearFilters = onClearFilters,
                         onRefresh = onRefresh
                     )
