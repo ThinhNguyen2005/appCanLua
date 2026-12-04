@@ -20,6 +20,7 @@ import io.mockk.slot
 import io.mockk.unmockkStatic
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,7 +93,7 @@ class CardRepositoryTest {
         assertEquals("user-123", captured.ownerUid)
         assertTrue(captured.lastModifiedMs > 0L)
         // Verify CCCD is encrypted
-        assertTrue(captured.cccd?.startsWith("v2:") == true)
+        assertTrue(captured.cccd?.startsWith("v3:") == true)
         assertEquals("123456789", CccdCrypto.decrypt(captured.cccd, captured.ownerUid))
     }
 
@@ -121,7 +122,7 @@ class CardRepositoryTest {
         // Verify original date is preserved and NOT overwritten with System.currentTimeMillis()
         assertEquals(originalDate.time, captured.date.time)
         assertTrue(captured.lastModifiedMs > 10L)
-        assertTrue(captured.cccd?.startsWith("v2:") == true)
+        assertTrue(captured.cccd?.startsWith("v3:") == true)
         assertEquals("123456789", CccdCrypto.decrypt(captured.cccd, captured.ownerUid))
     }
 
@@ -251,5 +252,55 @@ class CardRepositoryTest {
         coVerify(exactly = 1) { cardDao.insertCard(match { it.ownerUid == "user-123" && it.id == 0L }) }
         coVerify(exactly = 1) { weightEntryDao.insertWeightEntry(match { it.cardId == 500L && it.id == 0L }) }
         coVerify(exactly = 1) { transactionDao.insertTransaction(match { it.cardId == 500L && it.id == 0L }) }
+    }
+
+    @Test
+    fun `recalculatePulledCard preserves remoteLastModifiedMs instead of bumping clock`() = runTest {
+        every { authManager.currentUser } returns firebaseUser
+        val remoteModified = 1_700_000_123_456L
+        val pulledCard = Card(
+            id = 210L,
+            name = "Pulled",
+            date = Date(0L),
+            ownerUid = "user-123",
+            pricePerKg = 7_000.0,
+            lastModifiedMs = remoteModified
+        )
+        coEvery { cardDao.getCardById(210L, "user-123") } returns pulledCard
+        coEvery { weightEntryDao.getWeightEntriesByCardIdSync(210L) } returns listOf(
+            WeightEntry(id = 1L, cardId = 210L, weight = 100.0)
+        )
+        coEvery { transactionDao.getTotalPaidAmountByCardId(210L) } returns 0.0
+        coEvery { transactionDao.getTotalDepositAmountByCardId(210L) } returns 0.0
+        val updatedSlot = slot<Card>()
+        coEvery { cardDao.updateCard(capture(updatedSlot)) } returns Unit
+
+        repository.recalculatePulledCard(210L, remoteModified)
+
+        assertEquals(remoteModified, updatedSlot.captured.lastModifiedMs)
+    }
+
+    @Test
+    fun `getAllCards reactively switches uid when authStateFlow emits new user`() = runTest {
+        val userA = mockk<FirebaseUser> { every { uid } returns "uid-A" }
+        val userB = mockk<FirebaseUser> { every { uid } returns "uid-B" }
+        val authFlow = kotlinx.coroutines.flow.MutableStateFlow<FirebaseUser?>(userA)
+        every { authManager.currentUser } returns userA
+        every { authManager.authStateFlow } returns authFlow
+        every { cardDao.getAllCards("uid-A") } returns flowOf(listOf(Card(id = 1L, name = "A", ownerUid = "uid-A", date = Date(0L))))
+        every { cardDao.getAllCards("uid-B") } returns flowOf(listOf(Card(id = 2L, name = "B", ownerUid = "uid-B", date = Date(0L))))
+
+        val emissions = mutableListOf<List<String>>()
+        val job = launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+            repository.getAllCards().collect { list ->
+                emissions.add(list.map { it.name })
+            }
+        }
+        every { authManager.currentUser } returns userB
+        authFlow.value = userB
+        job.cancel()
+
+        assertTrue(emissions.contains(listOf("A")))
+        assertTrue(emissions.contains(listOf("B")))
     }
 }

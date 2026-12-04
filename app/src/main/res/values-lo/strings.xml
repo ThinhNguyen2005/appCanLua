@@ -1016,5 +1016,11 @@
     <string name="card_item_status_unpaid">ຄ້າງຊຳລະ</string>
     <string name="card_item_status_weighing">ກຳລັງຊັ່ງ</string>
     <string name="card_item_continue_weigh">ຊັ່ງຕໍ່</string>
+    <string name="weight_input_cell_label">ເປົາທີ %1$d, ຕາຕະລາງ %2$d</string>
+    <string name="weight_input_cell_filled">%1$s, %2$s kg</string>
+    <string name="weight_input_cell_empty">%1$s, ຫວ່າງເປົ່າ</string>
+    <string name="weight_input_invalid_weight">ນ້ຳໜັກໜຶ່ງເປົາຕ້ອງໃຫຍ່ກວ່າ 0 ແລະ ບໍ່ເກີນ 200 kg</string>
+    <string name="card_list_day_summary_yield">%1$d ບັດ · %2$s kg</string>
+    <string name="card_list_latest_date_prefix">ຫຼ້າສຸດ (%1$s)</string>
 
 </resources>

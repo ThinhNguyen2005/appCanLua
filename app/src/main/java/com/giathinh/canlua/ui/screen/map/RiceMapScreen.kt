@@ -87,10 +87,7 @@ fun RiceMapScreen(
     viewModel: CardListViewModel = hiltViewModel()
 ) {
     TrackScreenRender("trader_map")
-    val decodedMapsKey = remember { com.giathinh.canlua.util.ApiKeyObfuscator.decode(BuildConfig.MAPS_API_KEY) }
-    if (decodedMapsKey.isBlank() ||
-        decodedMapsKey == "YOUR_GOOGLE_MAPS_API_KEY_HERE"
-    ) {
+    if (!BuildConfig.HAS_MAPS_API_KEY) {
         MapComingSoonPlaceholder()
         return
     }

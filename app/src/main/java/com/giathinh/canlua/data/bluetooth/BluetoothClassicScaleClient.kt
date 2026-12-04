@@ -12,12 +12,16 @@ import androidx.core.content.ContextCompat
 import com.giathinh.canlua.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -31,12 +35,20 @@ import javax.inject.Singleton
  * from agricultural/industrial digital scale indicators.
  */
 @Singleton
-class BluetoothClassicScaleClient @Inject constructor(
-    @param:ApplicationContext private val context: Context,
-    private val parser: ScaleProtocolParser
+class BluetoothClassicScaleClient(
+    private val context: Context,
+    private val parser: ScaleProtocolParser,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ScaleDataSource {
 
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        parser: ScaleProtocolParser
+    ) : this(context, parser, Dispatchers.IO)
+
     private val activeSocket = AtomicReference<BluetoothSocket?>(null)
+    private val disconnectScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     private fun bluetoothAdapter(): BluetoothAdapter? =
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
@@ -95,9 +107,8 @@ class BluetoothClassicScaleClient @Inject constructor(
             throw ScaleConnectionException(R.string.scale_error_device_not_found, e)
         }
 
-        disconnect()
+        closeSocketSafely(activeSocket.getAndSet(null))
         val socket = openSppSocket(adapter, remoteDevice.address)
-        activeSocket.set(socket)
 
         try {
             val stream = socket.inputStream
@@ -110,11 +121,13 @@ class BluetoothClassicScaleClient @Inject constructor(
             closeSocketSafely(socket)
             activeSocket.compareAndSet(socket, null)
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(ioDispatcher)
 
     override fun disconnect() {
-        val existing = activeSocket.getAndSet(null)
-        closeSocketSafely(existing)
+        val existing = activeSocket.getAndSet(null) ?: return
+        disconnectScope.launch {
+            closeSocketSafely(existing)
+        }
     }
 
     private fun validateReadyAdapter(): BluetoothAdapter {
@@ -139,12 +152,15 @@ class BluetoothClassicScaleClient @Inject constructor(
         var socket: BluetoothSocket? = null
         return try {
             socket = adapter.getRemoteDevice(address).createRfcommSocketToServiceRecord(SPP_UUID)
+            activeSocket.set(socket)
             socket.connect()
             socket
         } catch (e: SecurityException) {
+            socket?.let { activeSocket.compareAndSet(it, null) }
             closeSocketSafely(socket)
             throw ScaleConnectionException(R.string.scale_error_permission_required, e)
         } catch (e: IOException) {
+            socket?.let { activeSocket.compareAndSet(it, null) }
             closeSocketSafely(socket)
             throw ScaleConnectionException(R.string.scale_error_connection_failed, e)
         }
@@ -156,6 +172,7 @@ class BluetoothClassicScaleClient @Inject constructor(
     ) {
         val reader = InputStreamReader(stream, Charsets.US_ASCII)
         val lineBuffer = StringBuilder(INITIAL_LINE_CAPACITY)
+        var overflowing = false
         while (currentCoroutineContext().isActive) {
             val chInt = reader.read()
             if (chInt == -1) {
@@ -163,13 +180,21 @@ class BluetoothClassicScaleClient @Inject constructor(
             }
             val ch = chInt.toChar()
             if (ch == '\r' || ch == '\n') {
-                if (lineBuffer.isNotEmpty()) {
+                if (overflowing) {
+                    overflowing = false
+                    lineBuffer.setLength(0)
+                } else if (lineBuffer.isNotEmpty()) {
                     val line = lineBuffer.toString()
                     lineBuffer.setLength(0)
                     parser.parse(line)?.let { onReading(it) }
                 }
-            } else if (lineBuffer.length < MAX_LINE_LENGTH) {
-                lineBuffer.append(ch)
+            } else if (!overflowing) {
+                if (lineBuffer.length >= MAX_LINE_LENGTH) {
+                    overflowing = true
+                    lineBuffer.setLength(0)
+                } else {
+                    lineBuffer.append(ch)
+                }
             }
         }
     }

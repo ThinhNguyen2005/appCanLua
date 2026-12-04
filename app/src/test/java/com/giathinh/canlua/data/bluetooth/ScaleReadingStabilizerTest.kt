@@ -62,8 +62,35 @@ class ScaleReadingStabilizerTest {
     }
 
     @Test
+    fun `explicit stable requires 3 consecutive readings within tolerance before capturing`() {
+        val first = stabilizer.onReading(ScaleReading(52.10, true, "ST 52.10"), ScaleCaptureMode.AUTO_CAPTURE)
+        assertFalse(first.isStable)
+        assertNull(first.capturedWeightKg)
+
+        val second = stabilizer.onReading(ScaleReading(52.12, true, "ST 52.12"), ScaleCaptureMode.AUTO_CAPTURE)
+        assertFalse(second.isStable)
+        assertNull(second.capturedWeightKg)
+
+        // Jitter > 0.05 kg breaks consecutive window and restarts 3-frame count
+        val jumped = stabilizer.onReading(ScaleReading(52.20, true, "ST 52.20"), ScaleCaptureMode.AUTO_CAPTURE)
+        assertFalse(jumped.isStable)
+        assertNull(jumped.capturedWeightKg)
+
+        val retry2 = stabilizer.onReading(ScaleReading(52.21, true, "ST 52.21"), ScaleCaptureMode.AUTO_CAPTURE)
+        assertFalse(retry2.isStable)
+        assertNull(retry2.capturedWeightKg)
+
+        val third = stabilizer.onReading(ScaleReading(52.22, true, "ST 52.22"), ScaleCaptureMode.AUTO_CAPTURE)
+        assertTrue(third.isStable)
+        assertTrue(third.isWaitingForZero)
+        assertEquals(52.22, third.capturedWeightKg ?: 0.0, 0.001)
+    }
+
+    @Test
     fun `waiting for zero prevents duplicate capture until scale drops below 2kg then captures second bag`() {
-        // Bag 1 stabilized via hardware ST flag at 52.1 kg -> auto captures and locks in WAITING_FOR_ZERO
+        // Bag 1 stabilized via 3 consecutive hardware ST frames at 52.1 kg -> auto captures and locks
+        assertNull(stabilizer.onReading(ScaleReading(52.1, true, "ST 52.1"), ScaleCaptureMode.AUTO_CAPTURE).capturedWeightKg)
+        assertNull(stabilizer.onReading(ScaleReading(52.1, true, "ST 52.1"), ScaleCaptureMode.AUTO_CAPTURE).capturedWeightKg)
         val bag1 = stabilizer.onReading(ScaleReading(52.1, true, "ST 52.1"), ScaleCaptureMode.AUTO_CAPTURE)
         assertEquals(52.1, bag1.capturedWeightKg ?: 0.0, 0.001)
         assertTrue(bag1.isWaitingForZero)
@@ -81,7 +108,9 @@ class ScaleReadingStabilizerTest {
         assertFalse(zeroed.isWaitingForZero)
         assertNull(zeroed.capturedWeightKg)
 
-        // Bag 2 placed at 48.5 kg -> captures bag 2
+        // Bag 2 placed at 48.5 kg -> requires 3 consecutive ST frames then captures bag 2
+        assertNull(stabilizer.onReading(ScaleReading(48.5, true, "ST 48.5"), ScaleCaptureMode.AUTO_CAPTURE).capturedWeightKg)
+        assertNull(stabilizer.onReading(ScaleReading(48.5, true, "ST 48.5"), ScaleCaptureMode.AUTO_CAPTURE).capturedWeightKg)
         val bag2 = stabilizer.onReading(ScaleReading(48.5, true, "ST 48.5"), ScaleCaptureMode.AUTO_CAPTURE)
         assertEquals(48.5, bag2.capturedWeightKg ?: 0.0, 0.001)
         assertTrue(bag2.isWaitingForZero)
@@ -89,10 +118,48 @@ class ScaleReadingStabilizerTest {
 
     @Test
     fun `semi auto tracks stability without auto capturing`() {
+        assertFalse(stabilizer.onReading(ScaleReading(51.4, true, "ST 51.4"), ScaleCaptureMode.SEMI_AUTO).isStable)
+        assertFalse(stabilizer.onReading(ScaleReading(51.4, true, "ST 51.4"), ScaleCaptureMode.SEMI_AUTO).isStable)
         val out = stabilizer.onReading(ScaleReading(51.4, true, "ST 51.4"), ScaleCaptureMode.SEMI_AUTO)
         assertEquals(51.4, out.liveWeightKg, 0.001)
         assertTrue(out.isStable)
         assertFalse(out.isWaitingForZero)
         assertNull(out.capturedWeightKg)
+    }
+
+    @Test
+    fun `markManualCapture prevents double capture when switching semi auto to auto capture`() {
+        stabilizer.onReading(ScaleReading(52.1, true, "ST 52.1"), ScaleCaptureMode.SEMI_AUTO)
+        stabilizer.markManualCapture()
+
+        // Switching to AUTO_CAPTURE while bag remains >= 2.0 kg must stay waiting for zero
+        repeat(4) {
+            val held = stabilizer.onReading(ScaleReading(52.1, true, "ST 52.1"), ScaleCaptureMode.AUTO_CAPTURE)
+            assertTrue(held.isWaitingForZero)
+            assertNull(held.capturedWeightKg)
+        }
+
+        // Remove bag (< 2.0 kg) then place next bag -> captures cleanly
+        val zeroed = stabilizer.onReading(ScaleReading(0.5, true, "ST 0.5"), ScaleCaptureMode.AUTO_CAPTURE)
+        assertFalse(zeroed.isWaitingForZero)
+
+        assertNull(stabilizer.onReading(ScaleReading(49.2, true, "ST 49.2"), ScaleCaptureMode.AUTO_CAPTURE).capturedWeightKg)
+        assertNull(stabilizer.onReading(ScaleReading(49.2, true, "ST 49.2"), ScaleCaptureMode.AUTO_CAPTURE).capturedWeightKg)
+        val nextBag = stabilizer.onReading(ScaleReading(49.2, true, "ST 49.2"), ScaleCaptureMode.AUTO_CAPTURE)
+        assertEquals(49.2, nextBag.capturedWeightKg ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun `switching auto capture to semi auto and back keeps waiting for zero until bag removed`() {
+        repeat(3) {
+            stabilizer.onReading(ScaleReading(50.0, true, "ST 50.0"), ScaleCaptureMode.AUTO_CAPTURE)
+        }
+
+        val inSemiAuto = stabilizer.onReading(ScaleReading(50.0, true, "ST 50.0"), ScaleCaptureMode.SEMI_AUTO)
+        assertTrue(inSemiAuto.isWaitingForZero)
+
+        val backToAuto = stabilizer.onReading(ScaleReading(50.0, true, "ST 50.0"), ScaleCaptureMode.AUTO_CAPTURE)
+        assertTrue(backToAuto.isWaitingForZero)
+        assertNull(backToAuto.capturedWeightKg)
     }
 }

@@ -30,4 +30,7 @@ interface CardSyncStateDao {
 
     @Query("UPDATE card_sync_state SET protocolState = :state WHERE syncId = :syncId")
     suspend fun setState(syncId: String, state: String)
+
+    @Query("UPDATE card_sync_state SET ownerUid = :uid WHERE ownerUid = ''")
+    suspend fun claimOrphanStates(uid: String)
 }

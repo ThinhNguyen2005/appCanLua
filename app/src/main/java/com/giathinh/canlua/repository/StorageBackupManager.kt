@@ -7,6 +7,7 @@ import com.giathinh.canlua.util.BackupManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,11 +44,11 @@ class StorageBackupManager @Inject constructor(
             return@withContext Result.failure(IllegalStateException(msg))
         }
 
+        val tempFile = File(context.cacheDir, "backup_${System.currentTimeMillis()}.json")
         return@withContext try {
             _backupStatus.value = BackupStatus.BackingUp
 
             // Xuất JSON ra file tạm trong cache rồi upload — không upload raw DB.
-            val tempFile = File(context.cacheDir, "backup_${System.currentTimeMillis()}.json")
             val exportResult = BackupManager.exportData(
                 context = context,
                 uri = Uri.fromFile(tempFile),
@@ -55,23 +56,25 @@ class StorageBackupManager @Inject constructor(
                 cardRepository = cardRepository
             )
             if (exportResult.isFailure) {
-                tempFile.delete()
                 val msg = "Không xuất được dữ liệu backup"
                 _backupStatus.value = BackupStatus.Error(msg)
                 return@withContext Result.failure(exportResult.exceptionOrNull() ?: IllegalStateException(msg))
             }
 
-            val targetPath = "backups/${Build.MODEL}_${System.currentTimeMillis()}.json"
+            val targetPath = "backups/$uid/${Build.MODEL}_${System.currentTimeMillis()}.json"
             val ref = storage.reference.child(targetPath)
             ref.putFile(Uri.fromFile(tempFile)).await()
             val downloadUrl = ref.downloadUrl.await().toString()
-            tempFile.delete()
             _backupStatus.value = BackupStatus.Success(downloadUrl)
             _lastBackupTime.value = System.currentTimeMillis()
             Result.success(downloadUrl)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _backupStatus.value = BackupStatus.Error(e.message ?: "Backup thất bại")
             Result.failure(e)
+        } finally {
+            tempFile.delete()
         }
     }
 }

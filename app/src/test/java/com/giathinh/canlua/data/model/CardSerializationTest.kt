@@ -340,6 +340,21 @@ class CardSerializationTest {
         assertEquals("FOO", restored.weightInputMode)
     }
 
+    @Test
+    fun `roundtrip preserves newlines tabs quotes and backslashes`() {
+        val original = sampleCard().copy(
+            name = "Line 1\nLine 2\tTab\rReturn \"Quote\" \\Slash",
+            fieldAddress = "Ấp 4\nXã Tân Thành\tHuyện Châu Thành"
+        )
+
+        val json = original.serialize()
+        val restored = deserializeCard(json)
+
+        assertNotNull("Deserialize must preserve escaped control characters", restored)
+        assertEquals(original.name, restored!!.name)
+        assertEquals(original.fieldAddress, restored.fieldAddress)
+    }
+
     // === helpers ===
 
     private fun sampleCard() = Card(

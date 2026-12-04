@@ -1,18 +1,23 @@
 package com.giathinh.canlua
 
+import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -32,12 +37,14 @@ import com.giathinh.canlua.ui.screen.AppSplashScreen
 import com.giathinh.canlua.ui.screen.AuthScreen
 import com.giathinh.canlua.ui.screen.ProfileSetupScreen
 import com.giathinh.canlua.ui.theme.CanLuaTheme
+import com.giathinh.canlua.ui.viewmodel.AuthUiState
 import com.giathinh.canlua.ui.viewmodel.AuthViewModel
 import com.giathinh.canlua.ui.viewmodel.InitViewModel
 import com.giathinh.canlua.ui.viewmodel.SettingsViewModel
 import com.giathinh.canlua.util.LocaleUtil
 import com.giathinh.canlua.util.PerformanceTracker
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
 import javax.inject.Inject
 
 private const val ROOT_ROUTE_SPLASH = "splash"
@@ -45,14 +52,16 @@ private const val ROOT_ROUTE_LOGIN = "login"
 private const val ROOT_ROUTE_PROFILE_SETUP = "profile_setup"
 private const val ROOT_ROUTE_MAIN = "main"
 private const val ROOT_ROUTE_MAIN_PATTERN = "main?cardId={cardId}"
+private const val KEY_PENDING_DEEPLINK = "pending_deeplink_card_id"
 private const val ROOT_ENTER_DURATION_MS = 320
 private const val ROOT_EXIT_DURATION_MS = 220
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private lateinit var initViewModel: InitViewModel
     private lateinit var authViewModel: AuthViewModel
+    private val pendingDeeplinkCardId = MutableStateFlow<String?>(null)
 
     @Inject
     lateinit var adConsentManager: AdConsentManager
@@ -60,6 +69,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        pendingDeeplinkCardId.value = if (savedInstanceState == null) {
+            extractShareCardId(intent)
+        } else {
+            savedInstanceState.getString(KEY_PENDING_DEEPLINK)
+        }
 
         initViewModel = ViewModelProvider(this)[InitViewModel::class.java]
         authViewModel = ViewModelProvider(this)[AuthViewModel::class.java]
@@ -84,104 +99,183 @@ class MainActivity : ComponentActivity() {
             val authState by authViewModel.uiState.collectAsStateWithLifecycle()
             val isGuestMode by settingsViewModel.isGuestMode.collectAsStateWithLifecycle(initialValue = false)
             val isDataReady by initViewModel.isDataReady.collectAsStateWithLifecycle()
-            LocaleUtil.applyLanguage(this, language)
+            val pendingCardId by pendingDeeplinkCardId.collectAsStateWithLifecycle()
+
+            LaunchedEffect(language) {
+                LocaleUtil.applyLanguage(this@MainActivity, language)
+            }
 
             CanLuaTheme(appThemeMode = appThemeMode, fontScale = fontScale) {
                 AppToastHost {
-                    val rootNavController = rememberNavController()
-
-                    // Cố định startDestination lần đầu tiên để NavHost KHÔNG bị dựng lại và không mất Deeplink
-                    val initialDestination = remember {
-                        when {
-                            isGuestMode -> ROOT_ROUTE_MAIN_PATTERN
-                            !authState.isSignedIn -> ROOT_ROUTE_LOGIN
-                            authState.needsProfileSetup == null || !isDataReady -> ROOT_ROUTE_SPLASH
-                            authState.needsProfileSetup == true -> ROOT_ROUTE_PROFILE_SETUP
-                            else -> ROOT_ROUTE_MAIN_PATTERN
-                        }
-                    }
-
-                    LaunchedEffect(authState.isSignedIn, authState.needsProfileSetup, isDataReady, isGuestMode) {
-                        val currentRoute = rootNavController.currentDestination?.route
-
-                        val target = when {
-                            isGuestMode -> ROOT_ROUTE_MAIN
-                            !authState.isSignedIn -> ROOT_ROUTE_LOGIN
-                            authState.needsProfileSetup == null || !isDataReady -> null
-                            authState.needsProfileSetup == true -> ROOT_ROUTE_PROFILE_SETUP
-                            else -> ROOT_ROUTE_MAIN
-                        } ?: return@LaunchedEffect
-
-                        val isTargetMain = target.startsWith("main")
-                        val isCurrentMain = currentRoute?.startsWith("main") == true
-                        if (currentRoute != target && !(isTargetMain && isCurrentMain)) {
-                            rootNavController.navigate(target) {
-                                popUpTo(rootNavController.graph.id) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-                    }
-
-                    NavHost(
-                        navController = rootNavController,
-                        startDestination = initialDestination,
-                        enterTransition = {
-                            fadeIn(animationSpec = tween(ROOT_ENTER_DURATION_MS)) + scaleIn(
-                                initialScale = 0.96f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
-                        },
-                        exitTransition = {
-                            fadeOut(animationSpec = tween(ROOT_EXIT_DURATION_MS))
-                        }
-                    ) {
-                        composable(ROOT_ROUTE_SPLASH) {
-                            AppSplashScreen()
-                        }
-
-                        composable(ROOT_ROUTE_LOGIN) {
-                            AuthScreen(
-                                onSuccess = { /* Điều hướng tự động qua LaunchedEffect */ },
-                                onSkipLogin = { settingsViewModel.setGuestMode(true) }
-                            )
-                        }
-
-                        composable(ROOT_ROUTE_PROFILE_SETUP) {
-                            ProfileSetupScreen(
-                                navController = rootNavController,
-                                onComplete = { authViewModel.markProfileCompleted() }
-                            )
-                        }
-
-                        composable(
-                            route = ROOT_ROUTE_MAIN_PATTERN,
-                            arguments = listOf(
-                                navArgument("cardId") {
-                                    type = NavType.StringType
-                                    nullable = true
-                                    defaultValue = null
-                                }
-                            ),
-                            deepLinks = listOf(
-                                navDeepLink { uriPattern = "https://canluavn.web.app/share/{cardId}" },
-                                navDeepLink { uriPattern = "https://canluavn.firebaseapp.com/share/{cardId}" }
-                            )
-                        ) { backStackEntry ->
-                            val cardId = backStackEntry.arguments?.getString("cardId")
-                                ?.takeIf { it.toLongOrNull() != null }
-                            MainScreen(deeplinkCardId = cardId)
-                        }
-                    }
+                    CanLuaRootNavHost(
+                        authState = authState,
+                        isGuestMode = isGuestMode,
+                        isDataReady = isDataReady,
+                        pendingCardId = pendingCardId,
+                        onConsumeDeeplink = { pendingDeeplinkCardId.value = null },
+                        onSkipLogin = { settingsViewModel.setGuestMode(true) },
+                        onCompleteProfile = { authViewModel.markProfileCompleted() }
+                    )
                 }
             }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_PENDING_DEEPLINK, pendingDeeplinkCardId.value)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractShareCardId(intent)?.let { cardId ->
+            pendingDeeplinkCardId.value = cardId
         }
     }
 
     override fun onDestroy() {
         PerformanceTracker.clearActivity()
         super.onDestroy()
+    }
+
+    private fun extractShareCardId(intent: Intent?): String? {
+        val segments = intent?.data?.pathSegments ?: return null
+        if (segments.size != 2 || segments[0] != "share") return null
+        return segments[1].takeIf { it.toLongOrNull() != null }
+    }
+}
+
+private fun resolveRootTarget(
+    isGuestMode: Boolean,
+    isSignedIn: Boolean,
+    needsProfileSetup: Boolean?,
+    isDataReady: Boolean
+): String? = when {
+    isGuestMode -> ROOT_ROUTE_MAIN
+    !isSignedIn -> ROOT_ROUTE_LOGIN
+    needsProfileSetup == null || !isDataReady -> null
+    needsProfileSetup -> ROOT_ROUTE_PROFILE_SETUP
+    else -> ROOT_ROUTE_MAIN
+}
+
+@Composable
+private fun CanLuaRootNavHost(
+    authState: AuthUiState,
+    isGuestMode: Boolean,
+    isDataReady: Boolean,
+    pendingCardId: String?,
+    onConsumeDeeplink: () -> Unit,
+    onSkipLogin: () -> Unit,
+    onCompleteProfile: () -> Unit
+) {
+    val rootNavController = rememberNavController()
+    val latestOnConsumeDeeplink by rememberUpdatedState(onConsumeDeeplink)
+    var isInitialNav by remember { mutableStateOf(true) }
+
+    // Cố định startDestination lần đầu tiên để NavHost KHÔNG bị dựng lại và không mất Deeplink
+    val initialDestination = remember {
+        when {
+            isGuestMode -> ROOT_ROUTE_MAIN_PATTERN
+            !authState.isSignedIn -> ROOT_ROUTE_LOGIN
+            authState.needsProfileSetup == null || !isDataReady -> ROOT_ROUTE_SPLASH
+            authState.needsProfileSetup == true -> ROOT_ROUTE_PROFILE_SETUP
+            else -> ROOT_ROUTE_MAIN_PATTERN
+        }
+    }
+
+    LaunchedEffect(
+        authState.isSignedIn,
+        authState.needsProfileSetup,
+        isDataReady,
+        isGuestMode,
+        pendingCardId
+    ) {
+        val currentRoute = rootNavController.currentDestination?.route
+        val targetBase = resolveRootTarget(
+            isGuestMode = isGuestMode,
+            isSignedIn = authState.isSignedIn,
+            needsProfileSetup = authState.needsProfileSetup,
+            isDataReady = isDataReady
+        ) ?: return@LaunchedEffect
+
+        val isTargetMain = targetBase == ROOT_ROUTE_MAIN
+        val isCurrentMain = currentRoute?.startsWith(ROOT_ROUTE_MAIN) == true
+        val activeCardId = pendingCardId
+
+        if (isTargetMain && activeCardId != null) {
+            val currentCardArg = rootNavController.currentBackStackEntry
+                ?.arguments?.getString("cardId")
+            val alreadyHandledColdStart = isInitialNav && isCurrentMain && currentCardArg == activeCardId
+            if (!alreadyHandledColdStart) {
+                rootNavController.navigate("$ROOT_ROUTE_MAIN?cardId=$activeCardId") {
+                    if (!isCurrentMain) {
+                        popUpTo(rootNavController.graph.id) { inclusive = true }
+                    }
+                    launchSingleTop = true
+                }
+            }
+            latestOnConsumeDeeplink()
+        } else if (currentRoute != targetBase && !(isTargetMain && isCurrentMain)) {
+            rootNavController.navigate(targetBase) {
+                popUpTo(rootNavController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+        isInitialNav = false
+    }
+
+    NavHost(
+        navController = rootNavController,
+        startDestination = initialDestination,
+        enterTransition = {
+            fadeIn(animationSpec = tween(ROOT_ENTER_DURATION_MS)) + scaleIn(
+                initialScale = 0.96f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(ROOT_EXIT_DURATION_MS))
+        }
+    ) {
+        composable(ROOT_ROUTE_SPLASH) {
+            AppSplashScreen()
+        }
+
+        composable(ROOT_ROUTE_LOGIN) {
+            AuthScreen(
+                onSuccess = { /* Điều hướng tự động qua LaunchedEffect */ },
+                onSkipLogin = onSkipLogin
+            )
+        }
+
+        composable(ROOT_ROUTE_PROFILE_SETUP) {
+            ProfileSetupScreen(
+                navController = rootNavController,
+                onComplete = onCompleteProfile
+            )
+        }
+
+        composable(
+            route = ROOT_ROUTE_MAIN_PATTERN,
+            arguments = listOf(
+                navArgument("cardId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            ),
+            deepLinks = listOf(
+                navDeepLink { uriPattern = "https://canluavn.web.app/share/{cardId}" },
+                navDeepLink { uriPattern = "https://canluavn.firebaseapp.com/share/{cardId}" }
+            )
+        ) { backStackEntry ->
+            val cardId = backStackEntry.arguments?.getString("cardId")
+                ?.takeIf { it.toLongOrNull() != null }
+            MainScreen(deeplinkCardId = cardId)
+        }
     }
 }

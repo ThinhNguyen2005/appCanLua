@@ -55,7 +55,11 @@ interface WeightEntryDao {
     @Query("UPDATE weight_entries SET firestoreId = :fsId WHERE id = :localId")
     suspend fun updateFirestoreId(localId: Long, fsId: String)
 
-    @Query("SELECT COUNT(*) FROM weight_entries WHERE firestoreId IS NULL")
-    suspend fun countUnsyncedWeightEntries(): Int
+    @Query("""
+        SELECT COUNT(*) FROM weight_entries w
+        INNER JOIN cards c ON w.cardId = c.id
+        WHERE c.ownerUid = :uid AND (w.firestoreId IS NULL OR w.firestoreId = '')
+    """)
+    suspend fun countUnsyncedWeightEntriesForOwner(uid: String): Int
 }
 

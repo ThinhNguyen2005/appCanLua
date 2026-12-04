@@ -10,7 +10,12 @@ import androidx.browser.customtabs.CustomTabsIntent
  * Fallback: nếu không có browser hỗ trợ → tự fallback sang ACTION_VIEW (CustomTabsIntent xử lý).
  */
 object CustomTabsLauncher {
+    private val ALLOWED_SCHEMES = setOf("https", "http")
+
     fun open(context: Context, url: String, toolbarColor: Int? = null) {
+        val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return
+        if (uri.scheme?.lowercase() !in ALLOWED_SCHEMES) return
+
         val intent = CustomTabsIntent.Builder()
             .setShowTitle(true)
             .setUrlBarHidingEnabled(false)
@@ -24,6 +29,6 @@ object CustomTabsLauncher {
                 }
             }
             .build()
-        runCatching { intent.launchUrl(context, Uri.parse(url)) }
+        runCatching { intent.launchUrl(context, uri) }
     }
 }

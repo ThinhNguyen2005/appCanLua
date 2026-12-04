@@ -19,9 +19,19 @@
  */
 
 // ─── CẤU HÌNH ──────────────────────────────────────────────────────────────
-var SUPABASE_URL = "https://wuongoybucznvfbuzzjh.supabase.co";
-var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind1b25nb3lidWN6bnZmYnV6empoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkyMDY4NjMsImV4cCI6MjA5NDc4Mjg2M30.laUhoFYWhf16p4D3Bqngf9xhPzI20YE_TNlG-W8CAMI"; // public anon key
-var SUPABASE_GAS_KEY = "gas_sync_secret_68593"; // secret key for RLS bypass write
+// KHÔNG hardcode URL/key trong source code.
+// Thiết lập trong Google Apps Script -> Project Settings -> Script Properties:
+//   - SUPABASE_URL
+//   - SUPABASE_SERVICE_ROLE_KEY (khuyến nghị) hoặc SUPABASE_ANON_KEY
+function getSupabaseConfig_() {
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty("SUPABASE_URL") || "";
+  var serviceKey = props.getProperty("SUPABASE_SERVICE_ROLE_KEY") || props.getProperty("SUPABASE_ANON_KEY") || "";
+  if (!url || !serviceKey) {
+    throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in Script Properties.");
+  }
+  return { url: url.replace(/\/+$/, ""), key: serviceKey };
+}
 var TABLE = "news_articles";
 var MAX_AGE_DAYS = 14;        // Bài cũ hơn 14 ngày sẽ bị bỏ qua
 var MAX_ARTICLES_PER_RUN = 50; // Giới hạn số bài đẩy lên Supabase mỗi lần chạy
@@ -226,12 +236,13 @@ function crawlAndPushNews() {
 
 // ─── SUPABASE: LẤY DANH SÁCH ID ĐÃ CÓ (L3) ───────────────────────────────
 function fetchExistingIds() {
-  var url = SUPABASE_URL + "/rest/v1/" + TABLE + "?select=id";
+  var cfg = getSupabaseConfig_();
+  var url = cfg.url + "/rest/v1/" + TABLE + "?select=id";
   var options = {
     method: "get",
     headers: {
-      'apikey': SUPABASE_ANON_KEY,
-      'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
+      'apikey': cfg.key,
+      'Authorization': 'Bearer ' + cfg.key
     },
     muteHttpExceptions: true
   };
@@ -741,7 +752,8 @@ function classifyTopic(text, fallback) {
 
 // ─── SUPABASE REST API ────────────────────────────────────────────────────
 function insertToSupabase(article) {
-  var url = SUPABASE_URL + "/rest/v1/" + TABLE;
+  var cfg = getSupabaseConfig_();
+  var url = cfg.url + "/rest/v1/" + TABLE;
   var payload = {
     id:          article.id,
     title:       article.title,
@@ -759,9 +771,8 @@ function insertToSupabase(article) {
       method:             "POST",
       contentType:        "application/json",
       headers:            {
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
-        'x-gas-key': SUPABASE_GAS_KEY,
+        'apikey': cfg.key,
+        'Authorization': 'Bearer ' + cfg.key,
         'Prefer': 'resolution=merge-duplicates'
       },
       payload:            JSON.stringify(payload),
@@ -807,14 +818,14 @@ function sanitizeArticleForSupabase(article) {
 }
 
 function cleanOldArticles() {
+  var cfg = getSupabaseConfig_();
   var cutoffMs = new Date().getTime() - (MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
-  var url = SUPABASE_URL + "/rest/v1/" + TABLE + "?published_at=lt." + cutoffMs;
+  var url = cfg.url + "/rest/v1/" + TABLE + "?published_at=lt." + cutoffMs;
   var options = {
     method: "delete",
     headers: {
-      'apikey': SUPABASE_ANON_KEY,
-      'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
-      'x-gas-key': SUPABASE_GAS_KEY
+      'apikey': cfg.key,
+      'Authorization': 'Bearer ' + cfg.key
     },
     muteHttpExceptions: true
   };

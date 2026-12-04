@@ -3,11 +3,9 @@ package com.giathinh.canlua.data.remote
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.JsonSyntaxException
-import com.google.gson.reflect.TypeToken
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,14 +37,13 @@ class SupabaseClient @Inject constructor(
         params: Map<String, String> = emptyMap(),
         type: java.lang.reflect.Type
     ): List<T> {
-        val urlBuilder = StringBuilder("$baseUrl/rest/v1/$table")
-        if (params.isNotEmpty()) {
-            urlBuilder.append("?")
-            urlBuilder.append(params.entries.joinToString("&") { "${it.key}=${it.value}" })
-        }
+        val parsedUrl = "${baseUrl.trimEnd('/')}/rest/v1/$table".toHttpUrlOrNull()
+            ?: throw SupabaseException(400, "Invalid Supabase URL")
+        val urlBuilder = parsedUrl.newBuilder()
+        params.forEach { (k, v) -> urlBuilder.addQueryParameter(k, v) }
 
         val request = Request.Builder()
-            .url(urlBuilder.toString())
+            .url(urlBuilder.build())
             .header("apikey", anonKey)
             .header("Authorization", "Bearer $anonKey")
             .header("Accept", "application/json")
@@ -65,37 +62,6 @@ class SupabaseClient @Inject constructor(
             } catch (e: JsonSyntaxException) {
                 Log.e(TAG, "JSON parse error for $table: ${e.message}")
                 emptyList()
-            }
-        }
-    }
-
-    /**
-     * Upsert (INSERT or UPDATE) a list of rows using Prefer: resolution=merge-duplicates.
-     * Requires service_role key — should only be called from admin/GAS, not the app.
-     */
-    fun <T> upsert(
-        baseUrl: String,
-        serviceRoleKey: String,
-        table: String,
-        rows: List<T>
-    ) {
-        val json = gson.toJson(rows)
-        val body = json.toRequestBody("application/json".toMediaType())
-
-        val request = Request.Builder()
-            .url("$baseUrl/rest/v1/$table")
-            .header("apikey", serviceRoleKey)
-            .header("Authorization", "Bearer $serviceRoleKey")
-            .header("Content-Type", "application/json")
-            .header("Prefer", "resolution=merge-duplicates")
-            .post(body)
-            .build()
-
-        client.newCall(request).execute().use { response ->
-            val responseBody = response.body.string()
-            if (!response.isSuccessful) {
-                Log.w(TAG, "UPSERT $table failed ${response.code}: ${responseBody.take(200)}")
-                throw SupabaseException(response.code, responseBody.take(200))
             }
         }
     }

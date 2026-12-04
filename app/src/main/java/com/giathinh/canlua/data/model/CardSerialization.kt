@@ -78,8 +78,7 @@ fun deserializeCard(json: String): Card? = runCatching {
     )
 }.getOrNull()
 
-private fun jsonString(s: String): String =
-    "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+private fun jsonString(s: String): String = org.json.JSONObject.quote(s)
 
 private fun jsonNullable(s: String?): String =
     if (s == null) "null" else jsonString(s)

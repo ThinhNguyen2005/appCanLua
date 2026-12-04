@@ -41,13 +41,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -98,32 +100,42 @@ fun MainScreen(deeplinkCardId: String? = null) {
     val isTrader = profile?.role == "TRADER"
 
     val context = LocalContext.current
-    var isOffline by remember { mutableStateOf(!isNetworkAvailable(context)) }
-
-    DisposableEffect(context) {
-        val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val isOffline by produceState(initialValue = !isNetworkAvailable(context), context) {
+        val connectivityManager =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val updateOffline: (Boolean) -> Unit = { offline ->
+            launch(Dispatchers.Main.immediate) {
+                value = offline
+            }
+        }
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                isOffline = !isNetworkAvailable(context)
+                updateOffline(!isNetworkAvailable(context))
             }
 
             override fun onLost(network: Network) {
-                isOffline = !isNetworkAvailable(context)
+                updateOffline(!isNetworkAvailable(context))
             }
 
-            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                isOffline = !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                        !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                val hasInternet =
+                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                val isValidated =
+                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                updateOffline(!hasInternet || !isValidated)
             }
         }
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
         connectivityManager.registerNetworkCallback(request, callback)
-        isOffline = !isNetworkAvailable(context)
+        value = !isNetworkAvailable(context)
 
-        onDispose {
-            connectivityManager.unregisterNetworkCallback(callback)
+        awaitDispose {
+            runCatching { connectivityManager.unregisterNetworkCallback(callback) }
         }
     }
 
@@ -148,9 +160,35 @@ fun MainScreen(deeplinkCardId: String? = null) {
         }
     }
 
+    val profileRoutes = remember {
+        setOf(BottomNavItem.ACCOUNT.route, BottomNavItem.TRADER_PROFILE.route)
+    }
+    val isProfileRoute = currentRoute in profileRoutes
+    val activeProfileRoute = if (isTrader) {
+        BottomNavItem.TRADER_PROFILE.route
+    } else {
+        BottomNavItem.ACCOUNT.route
+    }
+
+    LaunchedEffect(profile?.role, currentRoute) {
+        val activeProfile = profile ?: return@LaunchedEffect
+        val route = currentRoute ?: return@LaunchedEffect
+        val targetRoute = if (activeProfile.role == "TRADER") {
+            BottomNavItem.TRADER_PROFILE.route
+        } else {
+            BottomNavItem.ACCOUNT.route
+        }
+        if (route in profileRoutes && route != targetRoute) {
+            navController.navigate(targetRoute) {
+                popUpTo(route) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
     // Xác định tab hiện tại
     val currentTab = navItems.find { it.route == currentRoute }
-    val isOnTabScreen = currentTab != null
+    val isOnTabScreen = currentTab != null || isProfileRoute
 
     // Ẩn BottomBar khi keyboard đang mở — quan trọng cho AI Chat,
     // nếu không input bar sẽ bị đẩy lên thêm ~80dp (= chiều cao navBar)
@@ -163,7 +201,7 @@ fun MainScreen(deeplinkCardId: String? = null) {
 
     // Title theo tab/route — riêng AI Chat đổi theo audience để truyền tải đúng identity của bot.
     val defaultScaleTitle = stringResource(com.giathinh.canlua.R.string.nav_scale)
-    val topBarTitleRes = remember(currentRoute, isTrader, currentTab) {
+    val topBarTitleRes = remember(currentRoute, isTrader, currentTab, isProfileRoute) {
         when (currentRoute) {
             BottomNavItem.AI_CHAT.route ->
                 if (isTrader) com.giathinh.canlua.R.string.topbar_ai_trader else com.giathinh.canlua.R.string.topbar_ai_farmer
@@ -171,6 +209,7 @@ fun MainScreen(deeplinkCardId: String? = null) {
             "sync_status" -> com.giathinh.canlua.R.string.topbar_sync_status
             "trader_transactions" -> com.giathinh.canlua.R.string.topbar_trader_transactions
             else -> currentTab?.labelRes
+                ?: if (isProfileRoute) com.giathinh.canlua.R.string.nav_account else null
         }
     }
     val topBarTitle = if (topBarTitleRes != null) stringResource(topBarTitleRes) else defaultScaleTitle
@@ -184,7 +223,8 @@ fun MainScreen(deeplinkCardId: String? = null) {
     }
     val topBarSubtitle = if (topBarSubtitleRes != null) stringResource(topBarSubtitleRes) else null
 
-    val showTopBar = (currentRoute in navItems.map { it.route } && currentRoute != BottomNavItem.MARKET.route) || currentRoute == "trader_transactions"
+    val showTopBar = (isOnTabScreen && currentRoute != BottomNavItem.MARKET.route) ||
+        currentRoute == "trader_transactions"
 
     // Drawer state cho AI Chat đã được gỡ bỏ hoàn toàn.
 
@@ -348,9 +388,10 @@ fun MainScreen(deeplinkCardId: String? = null) {
                     ),
                     modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
+                    val bottomBarSelectedRoute = if (isProfileRoute) activeProfileRoute else currentRoute
                     ModernBottomBar(
                         items = bottomBarItems,
-                        currentRoute = currentRoute,
+                        currentRoute = bottomBarSelectedRoute,
                         onItemClick = { item ->
                             if (currentRoute != item.route) {
                                 navController.navigate(item.route) {

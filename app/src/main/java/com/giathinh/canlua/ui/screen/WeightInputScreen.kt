@@ -759,7 +759,14 @@ private fun WeightTableCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.weight_input_table_title, tableIndex), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = AppColors.OnGreenPrimary))
-                Text("${"%.1f".format(tableTotal)} " + stringResource(R.string.unit_kg), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, color = AppColors.OnGreenPrimary))
+                val formattedTableTotal = String.format(Locale.US, "%.1f", tableTotal)
+                Text(
+                    text = "$formattedTableTotal " + stringResource(R.string.unit_kg),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = AppColors.OnGreenPrimary
+                    )
+                )
             }
 
             Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -842,7 +849,7 @@ private fun GridCell(
     modifier: Modifier
 ) {
     val displayValue = value?.let {
-        "%.1f".format(it)
+        String.format(Locale.US, "%.1f", it)
     } ?: ""
     // T09 (#13): nhãn vị trí bao cho TalkBack — người dùng khiếm thị biết đang
     // nhập ô nào (bao thứ mấy, bảng mấy) thay vì chỉ nghe con số trống trơn.
@@ -1037,8 +1044,11 @@ private fun ColumnTotalsRow(stableTableData: ImmutableTableData) {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "%.1f".format(total),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, color = AppColors.TextPrimary)
+                            text = String.format(Locale.US, "%.1f", total),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                color = AppColors.TextPrimary
+                            )
                         )
                     }
                 }

@@ -175,14 +175,13 @@ fun CardDetailScreenContent(
     // Pull-to-refresh state
     var isRefreshing by remember { mutableStateOf(false) }
     val pullState = rememberPullToRefreshState()
-    LaunchedEffect(viewModelLoading) {
-        if (!viewModelLoading) {
-            isRefreshing = false
-        }
-    }
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) {
-            viewModel.loadCardById(cardId)
+            try {
+                viewModel.refreshCard(cardId)
+            } finally {
+                isRefreshing = false
+            }
         }
     }
 
@@ -558,8 +557,7 @@ fun CardDetailScreenContent(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 showDeleteConfirm = false
-                                scope.launch {
-                                    viewModel.deleteCard(card)
+                                viewModel.deleteCard(card) {
                                     navController.popBackStack()
                                 }
                             },

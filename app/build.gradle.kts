@@ -1,5 +1,4 @@
 import java.util.Properties
-import java.util.Base64
 import java.lang.ProcessBuilder
 
 plugins {
@@ -19,21 +18,41 @@ val localProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 val mapsApiKey: String = localProps.getProperty("MAPS_API_KEY", "")
-val appHandshakeToken: String = localProps.getProperty("APP_HANDSHAKE_TOKEN", "")
-val openRouterApiKey: String = localProps.getProperty("OPENROUTER_API_KEY", "")
-val telegramBotToken: String = localProps.getProperty("TELEGRAM_BOT_TOKEN", "")
-val telegramAdminChatId: String = localProps.getProperty("TELEGRAM_ADMIN_CHAT_ID", "")
+val backendProxyUrl: String = localProps.getProperty(
+    "BACKEND_PROXY_URL",
+    System.getenv("BACKEND_PROXY_URL") ?: ""
+)
 val supabaseUrl: String = localProps.getProperty("SUPABASE_URL", "")
 val supabaseAnonKey: String = localProps.getProperty("SUPABASE_ANON_KEY", "")
+
+// Release keystore signing config — MUST come from local.properties or CI env vars, never debug keystore.
+val releaseStoreFile: String = localProps.getProperty(
+    "RELEASE_STORE_FILE",
+    System.getenv("RELEASE_STORE_FILE") ?: ""
+)
+val releaseStorePassword: String = localProps.getProperty(
+    "RELEASE_STORE_PASSWORD",
+    System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+)
+val releaseKeyAlias: String = localProps.getProperty(
+    "RELEASE_KEY_ALIAS",
+    System.getenv("RELEASE_KEY_ALIAS") ?: ""
+)
+val releaseKeyPassword: String = localProps.getProperty(
+    "RELEASE_KEY_PASSWORD",
+    System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+)
+val hasReleaseSigning = releaseStoreFile.isNotBlank() &&
+    releaseStorePassword.isNotBlank() &&
+    releaseKeyAlias.isNotBlank() &&
+    releaseKeyPassword.isNotBlank()
 
 // AdMob — App ID + Native Ad Unit ID THẬT cho release (debug luôn dùng test ID chính thức của Google).
 val admobAppId: String = localProps.getProperty("ADMOB_APP_ID", "")
 val admobNativeUnitId: String = localProps.getProperty("ADMOB_NATIVE_UNIT_ID", "")
 val googleTestAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
 
-fun encodeBase64(value: String): String {
-    return Base64.getEncoder().encodeToString(value.toByteArray())
-}
+val hasMapsApiKey = mapsApiKey.isNotBlank() && !mapsApiKey.startsWith("YOUR_")
 
 val gitCommitCount = runCatching {
      val process = ProcessBuilder("git", "rev-list", "--count", "HEAD").start()
@@ -58,11 +77,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "MAPS_API_KEY", "\"${encodeBase64(mapsApiKey)}\"")
-        buildConfigField("String", "APP_HANDSHAKE_TOKEN", "\"${encodeBase64(appHandshakeToken)}\"")
-        buildConfigField("String", "OPENROUTER_API_KEY", "\"${encodeBase64(openRouterApiKey)}\"")
-        buildConfigField("String", "TELEGRAM_BOT_TOKEN", "\"${encodeBase64(telegramBotToken)}\"")
-        buildConfigField("String", "TELEGRAM_ADMIN_CHAT_ID", "\"${encodeBase64(telegramAdminChatId)}\"")
+        buildConfigField("boolean", "HAS_MAPS_API_KEY", "$hasMapsApiKey")
+        buildConfigField("String", "BACKEND_PROXY_URL", "\"$backendProxyUrl\"")
         // Supabase — anon key is public (RLS enforced server-side), no need to base64 encode
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
@@ -78,21 +94,29 @@ android {
         manifestPlaceholders["ADMOB_APP_ID"] = googleTestAdmobAppId
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // R8 minify + shrink resources cho APK gọn 60-70% và obfuscate code.
-            // Hilt/Room/Firestore/Coil/Compose có rules trong proguard-rules.pro.
-            //
-            // isShrinkResources tắt vì resource shrinker có thể xóa asset JSON trong assets/
-            // (agronomy_knowledge.json, trader_knowledge.json) — dữ liệu RAG cho AI chat.
-            // Vẫn giữ isMinifyEnabled = true để code minify/obfuscate.
+            // R8 minify + shrink resources (res/ only; assets/*.json are preserved by Android resource shrinker).
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
 
             // Release dùng ID THẬT từ local.properties (ADMOB_APP_ID / ADMOB_NATIVE_UNIT_ID).
             buildConfigField("String", "ADMOB_APP_ID", "\"$admobAppId\"")
@@ -113,8 +137,9 @@ android {
         buildConfig = true
     }
     lint {
-        abortOnError = false
-        checkReleaseBuilds = false
+        abortOnError = true
+        checkReleaseBuilds = true
+        baseline = file("lint-baseline.xml")
     }
     testOptions {
         unitTests.all {
@@ -142,7 +167,6 @@ dependencies {
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
 
     // Room
@@ -177,7 +201,7 @@ dependencies {
     implementation(libs.firebase.perf)
     implementation(libs.firebase.storage)
     implementation(libs.firebase.remoteconfig)
-    implementation(libs.firebase.appcheck.debug)
+    debugImplementation(libs.firebase.appcheck.debug)
     implementation(libs.firebase.appcheck.playintegrity)
 
     // Credentials & Identity (Modern replacement for legacy GoogleSignIn)
@@ -273,8 +297,23 @@ val admobReleaseIdCheck = tasks.register("checkAdmobReleaseIds") {
         }
     }
 }
+val releaseSigningCheck = tasks.register("checkReleaseSigning") {
+    description = "Verify release keystore config exists before assembling release APK/AAB."
+    doLast {
+        if (!hasReleaseSigning) {
+            throw GradleException(
+                "Release signing config missing. Set RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD in local.properties or environment variables."
+            )
+        }
+        val keystoreFile = rootProject.file(releaseStoreFile)
+        if (!keystoreFile.exists()) {
+            throw GradleException("Release keystore file not found: ${keystoreFile.path}")
+        }
+    }
+}
 tasks.matching { it.name.startsWith("assembleRelease") || it.name.startsWith("bundleRelease") }.configureEach {
     dependsOn(admobReleaseIdCheck)
+    dependsOn(releaseSigningCheck)
 }
 
 tasks.withType<Test> {

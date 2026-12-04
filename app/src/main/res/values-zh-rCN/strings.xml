@@ -1015,5 +1015,11 @@
     <string name="card_item_status_unpaid">待结算</string>
     <string name="card_item_status_weighing">称重中</string>
     <string name="card_item_continue_weigh">继续称重</string>
+    <string name="weight_input_cell_label">第 %1$d 袋，表格 %2$d</string>
+    <string name="weight_input_cell_filled">%1$s，%2$s kg</string>
+    <string name="weight_input_cell_empty">%1$s，空</string>
+    <string name="weight_input_invalid_weight">单袋重量必须大于 0 且不超过 200 kg</string>
+    <string name="card_list_day_summary_yield">%1$d 张单据 · %2$s kg</string>
+    <string name="card_list_latest_date_prefix">最近 (%1$s)</string>
 
 </resources>

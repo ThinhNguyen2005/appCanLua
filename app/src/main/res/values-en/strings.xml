@@ -1016,6 +1016,12 @@
     <string name="card_item_status_unpaid">Balance Due</string>
     <string name="card_item_status_weighing">Weighing</string>
     <string name="card_item_continue_weigh">Weigh</string>
+    <string name="weight_input_cell_label">Bag %1$d, table %2$d</string>
+    <string name="weight_input_cell_filled">%1$s, %2$s kg</string>
+    <string name="weight_input_cell_empty">%1$s, empty</string>
+    <string name="weight_input_invalid_weight">Single bag weight must be greater than 0 and not exceed 200 kg</string>
+    <string name="card_list_day_summary_yield">%1$d cards · %2$s kg</string>
+    <string name="card_list_latest_date_prefix">Latest (%1$s)</string>
 
 </resources>
 

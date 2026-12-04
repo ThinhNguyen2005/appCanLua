@@ -103,6 +103,8 @@ fun SettingsScreen(
     var pendingRole by remember { mutableStateOf<String?>(null) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showRestartConfirm by remember { mutableStateOf(false) }
+    var isSavingRole by remember { mutableStateOf(false) }
+    var pendingRestartAfterRoleSave by remember { mutableStateOf(false) }
     var themeExpanded by remember { mutableStateOf(false) }
     var languageExpanded by remember { mutableStateOf(false) }
     var fontScaleExpanded by remember { mutableStateOf(false) }
@@ -617,8 +619,23 @@ fun SettingsScreen(
             newRole = pendingRole!!,
             onDismiss = { pendingRole = null },
             onConfirm = { newRole ->
-                profile?.let { current -> profileViewModel.updateProfile(current = current, role = newRole) }
                 pendingRole = null
+                val current = profile
+                if (current != null) {
+                    isSavingRole = true
+                    profileViewModel.updateProfile(
+                        current = current,
+                        role = newRole,
+                        onSaved = {
+                            isSavingRole = false
+                            if (pendingRestartAfterRoleSave) {
+                                pendingRestartAfterRoleSave = false
+                                showRestartConfirm = false
+                                restartActivity(context)
+                            }
+                        }
+                    )
+                }
                 showRestartConfirm = true
             }
         )
@@ -626,10 +643,18 @@ fun SettingsScreen(
 
     if (showRestartConfirm) {
         RestartConfirmDialog(
-            onDismiss = { showRestartConfirm = false },
-            onRestart = {
+            isSaving = isSavingRole && pendingRestartAfterRoleSave,
+            onDismiss = {
+                pendingRestartAfterRoleSave = false
                 showRestartConfirm = false
-                restartActivity(context)
+            },
+            onRestart = {
+                if (isSavingRole) {
+                    pendingRestartAfterRoleSave = true
+                } else {
+                    showRestartConfirm = false
+                    restartActivity(context)
+                }
             }
         )
     }
@@ -1402,27 +1427,41 @@ private fun RoleChangeDialog(
 
 @Composable
 private fun RestartConfirmDialog(
+    isSaving: Boolean,
     onDismiss: () -> Unit,
     onRestart: () -> Unit
 ) {
     val context = LocalContext.current
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text(stringResource(R.string.settings_restart_title), fontWeight = FontWeight.Bold) },
         text = { Text(stringResource(R.string.settings_restart_text)) },
         confirmButton = {
-            TextButton(onClick = {
-                HapticUtil.tick(context)
-                onRestart()
-            }) {
-                Text(stringResource(R.string.settings_restart_confirm), fontWeight = FontWeight.Bold)
+            TextButton(
+                enabled = !isSaving,
+                onClick = {
+                    HapticUtil.tick(context)
+                    onRestart()
+                }
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(stringResource(R.string.settings_restart_confirm), fontWeight = FontWeight.Bold)
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = {
-                HapticUtil.tick(context)
-                onDismiss()
-            }) {
+            TextButton(
+                enabled = !isSaving,
+                onClick = {
+                    HapticUtil.tick(context)
+                    onDismiss()
+                }
+            ) {
                 Text(stringResource(R.string.settings_restart_dismiss), color = AppColors.TextSecondary)
             }
         },

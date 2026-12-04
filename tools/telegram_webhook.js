@@ -20,28 +20,54 @@
 const scriptProperties = PropertiesService.getScriptProperties();
 const TELEGRAM_BOT_TOKEN = scriptProperties.getProperty("TELEGRAM_BOT_TOKEN");
 const ADMIN_CHAT_ID = scriptProperties.getProperty("ADMIN_CHAT_ID");
+const ADMIN_USER_ID = scriptProperties.getProperty("ADMIN_USER_ID");
+const WEBHOOK_SECRET = scriptProperties.getProperty("WEBHOOK_SECRET");
 
 // Thông tin Service Account từ Firebase được lấy cấu hình từ Script Properties:
 const FIREBASE_PROJECT_ID = scriptProperties.getProperty("FIREBASE_PROJECT_ID"); 
 const FIREBASE_CLIENT_EMAIL = scriptProperties.getProperty("FIREBASE_CLIENT_EMAIL"); 
 const FIREBASE_PRIVATE_KEY = scriptProperties.getProperty("FIREBASE_PRIVATE_KEY");
 
+function constantTimeEquals(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length === 0 || a.length !== b.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 /**
  * Hàm nhận request POST từ Telegram Webhook khi Admin thực hiện gửi tin nhắn hoặc trả lời (Reply).
+ * Lưu ý: Khi gọi setWebhook cho GAS, bắt buộc gắn `?secret=<WEBHOOK_SECRET>` vào URL.
  */
 function doPost(e) {
   try {
-    const update = JSON.parse(e.postData.contents);
+    const providedSecret = (e && e.parameter && e.parameter.secret) ? String(e.parameter.secret) : "";
+    if (!WEBHOOK_SECRET || !constantTimeEquals(providedSecret, WEBHOOK_SECRET)) {
+      return ContentService.createTextOutput(JSON.stringify({ status: "unauthorized" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const update = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : "{}");
     
     // Kiểm tra xem có tin nhắn phản hồi (Reply) từ Admin hay không
     if (update.message && update.message.reply_to_message) {
       const replyMessage = update.message;
       const originalMessage = replyMessage.reply_to_message;
+      const fromUserId = replyMessage.from && replyMessage.from.id ? String(replyMessage.from.id) : "";
+      const isAllowedUser = !ADMIN_USER_ID || fromUserId === ADMIN_USER_ID;
       
       // Chỉ xử lý nếu tin nhắn xuất phát từ Admin và trong đúng chat ID cấu hình
-      if (String(replyMessage.chat.id) === ADMIN_CHAT_ID) {
-        const replyText = replyMessage.text;
+      if (String(replyMessage.chat.id) === ADMIN_CHAT_ID && isAllowedUser) {
+        const replyText = String(replyMessage.text || "").trim().substring(0, 4000);
         const originalText = originalMessage.text || "";
+        if (!replyText) {
+          return ContentService.createTextOutput(JSON.stringify({ status: "ignored_empty" }))
+            .setMimeType(ContentService.MimeType.JSON);
+        }
         
         // Trích xuất feedbackId từ tin nhắn gốc (ví dụ tin nhắn gốc có dòng: "Ref: feedback_xxxx")
         const feedbackIdMatch = originalText.match(/Ref:\s*([a-zA-Z0-9_-]+)/);

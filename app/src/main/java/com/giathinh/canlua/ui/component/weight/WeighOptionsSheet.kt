@@ -50,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -171,8 +172,8 @@ fun WeighOptionsSheet(
     )
     val context = LocalContext.current
 
-    var bagSampling by remember { mutableStateOf(bagMethodIsSampling) }
-    var bagsPerKgText by remember {
+    var bagSampling by remember(bagMethodIsSampling) { mutableStateOf(bagMethodIsSampling) }
+    var bagsPerKgText by remember(bagMethodIsSampling, bagSampleCount) {
         mutableStateOf(
             if (!bagMethodIsSampling && bagSampleCount > 0) {
                 bagSampleCount.toString()
@@ -181,25 +182,30 @@ fun WeighOptionsSheet(
             }
         )
     }
-    var sampleCountText by remember {
+    var sampleCountText by remember(bagMethodIsSampling, bagSampleCount) {
         mutableStateOf(if (bagMethodIsSampling && bagSampleCount > 0) bagSampleCount.toString() else "")
     }
-    var sampleWeightText by remember {
+    var sampleWeightText by remember(bagSampleTotalWeight) {
         mutableStateOf(if (bagSampleTotalWeight > 0.0) bagSampleTotalWeight.toString() else "")
     }
-    var inputMode by remember { mutableStateOf(weightInputMode.ifBlank { INPUT_MODE_SMALL }) }
-    var impurityPercent by remember { mutableStateOf(impurityIsPercent) }
-    var ttsLocal by remember { mutableStateOf(ttsEnabled) }
+    var inputMode by remember(weightInputMode) {
+        mutableStateOf(weightInputMode.ifBlank { INPUT_MODE_SMALL })
+    }
+    var impurityPercent by remember(impurityIsPercent) { mutableStateOf(impurityIsPercent) }
+    var ttsLocal by remember(ttsEnabled) { mutableStateOf(ttsEnabled) }
 
     val fontOptions = remember {
         listOf(FontScale.SMALL, FontScale.NORMAL, FontScale.LARGE, FontScale.XLARGE)
     }
-    var currentFontScale by remember { mutableStateOf(fontScale) }
+    var currentFontScale by remember(fontScale) { mutableStateOf(fontScale) }
     val sliderState = rememberSliderState(
         value = fontOptions.indexOf(fontScale).coerceAtLeast(0).toFloat(),
         steps = SLIDER_STEPS,
         trackRange = 0f..SLIDER_MAX
     )
+    LaunchedEffect(fontScale) {
+        sliderState.value = fontOptions.indexOf(fontScale).coerceAtLeast(0).toFloat()
+    }
 
     val validation = remember(bagSampling, bagsPerKgText, sampleCountText, sampleWeightText) {
         validateBagTare(

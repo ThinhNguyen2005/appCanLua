@@ -15,88 +15,109 @@ function jsonResponse(data) {
                        .setMimeType(ContentService.MimeType.JSON);
 }
 
-// ─── ĐIỂM TIẾP NHẬN YÊU CẦU GET (doGet) ──────────────────────────────────
-// Thích hợp cho việc đọc dữ liệu nhẹ nhàng như Thời tiết
-function doGet(e) {
-  try {
-    var params = e.parameter;
-    var scriptProperties = PropertiesService.getScriptProperties();
-    var secretToken = scriptProperties.getProperty('APP_HANDSHAKE_TOKEN');
-    
-    // 1. Kiểm tra mã bảo mật Handshake (Bắt buộc)
-    if (!secretToken) {
-      return jsonResponse({ error: "Chưa cấu hình APP_HANDSHAKE_TOKEN trên GAS." });
-    }
-    if (params.token !== secretToken) {
-      return jsonResponse({ error: "Unauthorized. Token handshake không đúng." });
-    }
-    
-    var action = params.action;
-    
-    // ACTION: Lấy thời tiết từ OpenWeather (Trả về trực tiếp JSON của OpenWeather)
-    if (action === 'weather') {
-      var lat = params.lat;
-      var lon = params.lon;
-      if (!lat || !lon) {
-        return jsonResponse({ error: "Thiếu tọa độ lat hoặc lon." });
-      }
-      
-      var openWeatherKey = scriptProperties.getProperty('OPENWEATHER_API_KEY');
-      if (!openWeatherKey) {
-        return jsonResponse({ error: "Chưa cấu hình API Key OpenWeather." });
-      }
-      
-      var url = "https://api.openweathermap.org/data/2.5/weather?lat=" + lat + "&lon=" + lon + "&appid=" + openWeatherKey + "&units=metric&lang=vi";
-      var response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-      var result = JSON.parse(response.getContentText());
-      return jsonResponse(result);
-    }
-    
-    // ACTION: Gửi tin nhắn Telegram ngắn qua URL (GET)
-    if (action === 'telegram') {
-      var message = params.message;
-      if (!message) {
-        return jsonResponse({ error: "Thiếu nội dung message." });
-      }
-      var res = sendTelegramMessage(message);
-      return jsonResponse(res);
-    }
-    
-    return jsonResponse({ error: "Action GET không được hỗ trợ." });
-    
-  } catch (error) {
-    return jsonResponse({ error: error.toString() });
+function escapeHtml(input) {
+  return String(input || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Xác thực Firebase Auth ID Token qua Identity Toolkit `accounts:lookup`.
+ * Yêu cầu `FIREBASE_WEB_API_KEY` trong Script Properties.
+ */
+function verifyFirebaseIdToken(idToken, scriptProperties) {
+  if (!idToken || typeof idToken !== "string" || idToken.length < 20) {
+    return null;
   }
+  var webApiKey = scriptProperties.getProperty("FIREBASE_WEB_API_KEY");
+  if (!webApiKey) {
+    Logger.log("[GAS Proxy] Error: FIREBASE_WEB_API_KEY is missing in script properties.");
+    return null;
+  }
+  var url = "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(webApiKey);
+  var resp = UrlFetchApp.fetch(url, {
+    method: "POST",
+    contentType: "application/json",
+    payload: JSON.stringify({ idToken: idToken }),
+    muteHttpExceptions: true
+  });
+  if (resp.getResponseCode() !== 200) {
+    return null;
+  }
+  var data = JSON.parse(resp.getContentText());
+  var user = data && data.users && data.users[0];
+  return (user && user.localId) ? user.localId : null;
+}
+
+// ─── ĐIỂM TIẾP NHẬN YÊU CẦU GET (doGet) ──────────────────────────────────
+// Lưu ý: Không truyền token qua URL query params để tránh lộ token trong log.
+function doGet(e) {
+  return jsonResponse({ error: "Use POST with Firebase idToken in JSON body." });
 }
 
 // ─── ĐIỂM TIẾP NHẬN YÊU CẦU POST (doPost) ────────────────────────────────
-// Thích hợp cho việc truyền dữ liệu phức tạp/lớn như AI prompt, tin nhắn Telegram dài
 function doPost(e) {
   try {
     var scriptProperties = PropertiesService.getScriptProperties();
-    var secretToken = scriptProperties.getProperty('APP_HANDSHAKE_TOKEN');
-    
-    // Phân tích dữ liệu JSON gửi lên từ App
-    var postData = JSON.parse(e.postData.contents);
+    var postData = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : "{}");
 
-    // 1. Kiểm tra mã bảo mật Handshake (Bắt buộc)
-    if (!secretToken || postData.token !== secretToken) {
-      return jsonResponse({ error: "Unauthorized. Token handshake không đúng." });
+    // 1. Xác thực người dùng bằng Firebase ID Token (thay cho static APP_HANDSHAKE_TOKEN)
+    var uid = verifyFirebaseIdToken(postData.idToken, scriptProperties);
+    if (!uid) {
+      return jsonResponse({ error: { code: 401, message: "Unauthorized: Invalid or expired Firebase idToken." } });
     }
 
     var action = postData.action;
-    // M-DEBUG: log keys của payload để xác định app gửi field nào. Có thể gỡ sau khi fix xong.
-    var payloadKeys = Object.keys(postData || {});
-    Logger.log("[GAS Proxy] Received doPost. Action: " + action + " | Keys: [" + payloadKeys.join(", ") + "] | Raw contents (first 800): " + e.postData.contents.substring(0, 800));
-    
-    // ACTION: Gửi tin nhắn Telegram dài qua Body (POST)
-    if (action === 'telegram') {
+    Logger.log("[GAS Proxy] Authenticated doPost. Action: " + action + " | uid: " + uid);
+
+    // ACTION: Lấy thời tiết từ OpenWeather với kiểm tra biên tọa độ
+    if (action === "weather") {
+      var lat = Number(postData.lat);
+      var lon = Number(postData.lon);
+      if (!isFinite(lat) || !isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        return jsonResponse({ error: { code: 400, message: "Invalid lat/lon coordinates." } });
+      }
+      var openWeatherKey = scriptProperties.getProperty("OPENWEATHER_API_KEY");
+      if (!openWeatherKey) {
+        return jsonResponse({ error: { code: 500, message: "OPENWEATHER_API_KEY missing." } });
+      }
+      var weatherUrl = "https://api.openweathermap.org/data/2.5/weather?lat=" +
+        encodeURIComponent(String(lat)) + "&lon=" + encodeURIComponent(String(lon)) +
+        "&appid=" + encodeURIComponent(openWeatherKey) + "&units=metric&lang=vi";
+      var weatherResp = UrlFetchApp.fetch(weatherUrl, { muteHttpExceptions: true });
+      return jsonResponse(JSON.parse(weatherResp.getContentText()));
+    }
+
+    // ACTION: Gửi thông báo feedback Telegram an toàn (HTML-escaped ở server)
+    if (action === "telegram_feedback") {
+      var feedbackId = escapeHtml(postData.feedbackId || "").substring(0, 128);
+      var userName = escapeHtml(postData.userName || "Nông dân").substring(0, 120);
+      var roleRaw = String(postData.userRole || "FARMER").toUpperCase();
+      var roleLabel = roleRaw === "TRADER" ? "Thương lái" : "Nông dân";
+      var messageBody = escapeHtml(postData.message || "").substring(0, 2000);
+      if (!feedbackId || !messageBody) {
+        return jsonResponse({ error: { code: 400, message: "Missing feedbackId or message." } });
+      }
+      var formattedMsg =
+        "<b>📩 PHẢN HỒI MỚI TỪ APP CÂN LÚA</b>\n" +
+        "👤 <b>Người gửi:</b> " + userName + " (" + roleLabel + ")\n" +
+        "💬 <b>Nội dung:</b> \"" + messageBody + "\"\n\n" +
+        "Ref: <code>" + feedbackId + "</code>\n" +
+        "──────────────────\n" +
+        "👉 <b>Trả lời:</b> Hãy nhấn giữ tin nhắn này và chọn <b>\"Reply\" (Trả lời)</b> để gửi câu trả lời về App cho user.";
+      return jsonResponse(sendTelegramMessage(formattedMsg, true));
+    }
+
+    // ACTION: Gửi tin nhắn Telegram thô (plain text để tránh HTML injection)
+    if (action === "telegram") {
       var message = postData.message;
       if (!message) {
-        return jsonResponse({ error: "Thiếu nội dung message." });
+        return jsonResponse({ error: { code: 400, message: "Thiếu nội dung message." } });
       }
-      var res = sendTelegramMessage(message);
-      return jsonResponse(res);
+      return jsonResponse(sendTelegramMessage(String(message).substring(0, 3500), false));
     }
     
     // ACTION: Gọi AI qua OpenRouter (Trả về trực tiếp JSON của OpenRouter)
@@ -199,7 +220,7 @@ function doPost(e) {
 }
 
 // ─── HÀM GỬI TELEGRAM DÙNG CHUNG ──────────────────────────────────────────
-function sendTelegramMessage(message) {
+function sendTelegramMessage(message, useHtml) {
   var scriptProperties = PropertiesService.getScriptProperties();
   var botToken = scriptProperties.getProperty('TELEGRAM_BOT_TOKEN');
   var chatId = scriptProperties.getProperty('TELEGRAM_ADMIN_CHAT_ID');
@@ -211,9 +232,11 @@ function sendTelegramMessage(message) {
   var url = "https://api.telegram.org/bot" + botToken + "/sendMessage";
   var payload = {
     chat_id: chatId,
-    text: message,
-    parse_mode: "HTML"
+    text: message
   };
+  if (useHtml) {
+    payload.parse_mode = "HTML";
+  }
   
   var response = UrlFetchApp.fetch(url, {
     method: "POST",

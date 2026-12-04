@@ -112,9 +112,11 @@ class CanLuaApplication : Application(), Configuration.Provider {
 
     private fun scheduleOrphanClaim() {
         appScope.launch {
-            authManager.authStateFlow.filterNotNull().collect {
+            authManager.authStateFlow.filterNotNull().collect { user ->
                 settingsRepository.setGuestMode(false)
-                cardRepository.get().claimOrphanCardsForCurrentUser()
+                if (!user.isAnonymous) {
+                    cardRepository.get().claimOrphanCardsForCurrentUser()
+                }
                 if (syncManager.get().refreshPendingSyncState()) {
                     syncManager.get().scheduleImmediateSync()
                 }

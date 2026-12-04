@@ -28,9 +28,7 @@ import androidx.navigation.NavController
 import com.giathinh.canlua.R
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.util.HapticUtil
-import com.giathinh.canlua.util.PremiumState
 import com.giathinh.canlua.util.TrackScreenRender
-import kotlinx.coroutines.delay
 
 enum class PremiumPackage(
     val titleRes: Int,
@@ -53,9 +51,10 @@ fun PremiumScreen(
     val context = LocalContext.current
     var selectedPackage by remember { mutableStateOf(PremiumPackage.YEARLY) }
     var isPurchasing by remember { mutableStateOf(false) }
-    var showSuccessDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -337,71 +336,14 @@ fun PremiumScreen(
         }
     }
 
-    // Giả lập tiến trình thanh toán Premium
-    val selectedPackageTitle = stringResource(selectedPackage.titleRes)
+    // Play Billing chưa được kích hoạt — không tự cấp Premium ở client.
     LaunchedEffect(isPurchasing) {
         if (isPurchasing) {
-            delay(1800L) // Giả lập mạng và thanh toán Google Play
             isPurchasing = false
-            // Flip cờ Premium reactive — quảng cáo trên MarketScreen sẽ fade out ngay.
-            // Lưu kèm tên gói để hiển thị trên huy hiệu Premium ở Profile + Settings.
-            PremiumState.setPremium(context, true, plan = selectedPackageTitle)
-            com.giathinh.canlua.util.AnalyticsHelper.premiumPurchased(selectedPackageTitle)
-            showSuccessDialog = true
-            HapticUtil.confirm(context)
+            snackbarHostState.showSnackbar(
+                "Thanh toán Google Play chưa được kích hoạt. Vui lòng thử lại sau."
+            )
         }
-    }
-
-    if (showSuccessDialog) {
-        AlertDialog(
-            onDismissRequest = { 
-                showSuccessDialog = false
-                navController.popBackStack()
-            },
-            title = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = AppColors.Success,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.premium_success_title),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.premium_success_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AppColors.TextPrimary,
-                    textAlign = TextAlign.Center
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        HapticUtil.tick(context)
-                        showSuccessDialog = false
-                        navController.popBackStack()
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = AppColors.GreenPrimary)
-                ) {
-                    Text(stringResource(R.string.premium_success_action), fontWeight = FontWeight.Bold)
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = AppColors.Surface
-        )
     }
 }
 

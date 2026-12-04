@@ -1013,5 +1013,11 @@
     <string name="card_item_status_unpaid">នៅជំពាក់</string>
     <string name="card_item_status_weighing">កំពុងថ្លឹង</string>
     <string name="card_item_continue_weigh">ថ្លឹងបន្ត</string>
+    <string name="weight_input_cell_label">ការ៉ុងទី %1$d, តារាង %2$d</string>
+    <string name="weight_input_cell_filled">%1$s, %2$s kg</string>
+    <string name="weight_input_cell_empty">%1$s, ទទេ</string>
+    <string name="weight_input_invalid_weight">ទម្ងន់ការ៉ុងមួយត្រូវធំជាង 0 និងមិនលើស 200 kg</string>
+    <string name="card_list_day_summary_yield">ប័ណ្ណ %1$d · %2$s kg</string>
+    <string name="card_list_latest_date_prefix">ថ្មីបំផុត (%1$s)</string>
 
 </resources>

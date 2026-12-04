@@ -135,9 +135,18 @@ class WeightInputViewModel @Inject constructor(
     }
 
     fun addWeightEntryDirectly(cardId: Long, weight: Double) {
+        insertWeightEntry(cardId, weight)
+    }
+
+    private fun insertWeightEntry(
+        cardId: Long,
+        weight: Double,
+        onPersisted: (() -> Unit)? = null
+    ) {
         if (!weight.isFinite() || weight <= 0.0 || weight > MAX_BAG_KG) return
         viewModelScope.launch {
             val count = repository.addWeightEntryAndRecalc(cardId, weight) ?: return@launch
+            onPersisted?.invoke()
 
             val completes = (count % 5 == 0)
             val ttsEnabled = ttsEnabledState.value
@@ -316,7 +325,7 @@ class WeightInputViewModel @Inject constructor(
         val connected = _weightInputState.value.scaleConnectionState as? ScaleConnectionState.Connected ?: return
         if (currentCard.value?.isLocked == true) return
         if (!WeighValidation.isValidWeight(connected.liveWeightKg)) return
-        scaleStabilizer.clearPendingWindow()
+        scaleStabilizer.markManualCapture()
         recordScaleBag(connected.liveWeightKg)
     }
 
@@ -344,8 +353,9 @@ class WeightInputViewModel @Inject constructor(
         val rounded = (rawWeightKg * WEIGHT_ROUNDING_FACTOR).roundToInt() / WEIGHT_ROUNDING_FACTOR
         val activeCardId = _cardId.value ?: return
         if (!WeighValidation.isValidWeight(rounded)) return
-        addWeightEntryDirectly(activeCardId, rounded)
-        _scaleCaptureEvents.tryEmit(rounded)
+        insertWeightEntry(activeCardId, rounded) {
+            _scaleCaptureEvents.tryEmit(rounded)
+        }
     }
 
     private fun disconnectScaleInternal(resetToDisconnected: Boolean) {

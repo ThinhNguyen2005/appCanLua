@@ -1,6 +1,7 @@
 package com.giathinh.canlua.util
 
 import android.content.Context
+import com.giathinh.canlua.BuildConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import kotlinx.coroutines.tasks.await
@@ -28,12 +29,14 @@ object FirebaseRemoteConfigManager {
     const val KEY_EARLY_ADOPTER_CUTOFF_MS = "early_adopter_cutoff_ms"
     const val KEY_TUTORIAL_VIDEO_URL = "tutorial_video_url"
     const val KEY_WEBSITE_URL = "website_url"
+    const val KEY_BACKEND_PROXY_URL = "backend_proxy_url"
 
     // Defaults — fallback khi chưa fetch hoặc fetch lỗi
     private const val DEFAULT_EARLY_ADOPTER_ENABLED = true
     private const val DEFAULT_EARLY_ADOPTER_CUTOFF_MS = 0L
     private const val DEFAULT_TUTORIAL_VIDEO_URL = "https://canluavn.web.app/"
     private const val DEFAULT_WEBSITE_URL = "https://canluavn.web.app/"
+    private const val DEFAULT_BACKEND_PROXY_URL = ""
 
     private var remoteConfig: FirebaseRemoteConfig = FirebaseRemoteConfig.getInstance()
 
@@ -65,7 +68,8 @@ object FirebaseRemoteConfigManager {
                     KEY_EARLY_ADOPTER_ENABLED to DEFAULT_EARLY_ADOPTER_ENABLED,
                     KEY_EARLY_ADOPTER_CUTOFF_MS to DEFAULT_EARLY_ADOPTER_CUTOFF_MS,
                     KEY_TUTORIAL_VIDEO_URL to DEFAULT_TUTORIAL_VIDEO_URL,
-                    KEY_WEBSITE_URL to DEFAULT_WEBSITE_URL
+                    KEY_WEBSITE_URL to DEFAULT_WEBSITE_URL,
+                    KEY_BACKEND_PROXY_URL to DEFAULT_BACKEND_PROXY_URL
                 )
             ).await()
         }
@@ -170,4 +174,14 @@ object FirebaseRemoteConfigManager {
         get() = remoteConfig.getString(KEY_WEBSITE_URL)
             .takeIf { it.isNotBlank() }
             ?: DEFAULT_WEBSITE_URL
+
+    /**
+     * HTTPS Backend Proxy URL (GAS / Cloud Functions) for AI chat & Telegram feedback.
+     * Falls back to BuildConfig.BACKEND_PROXY_URL when Remote Config is unset.
+     */
+    val backendProxyUrl: String
+        get() = remoteConfig.getString(KEY_BACKEND_PROXY_URL)
+            .trim()
+            .takeIf { it.isNotBlank() }
+            ?: BuildConfig.BACKEND_PROXY_URL.trim()
 }

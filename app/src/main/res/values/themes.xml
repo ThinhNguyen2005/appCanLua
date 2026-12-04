@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.CanLua" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.CanLua" parent="Theme.AppCompat.DayNight.NoActionBar" />
 
     <!--
         Theme dành riêng cho MainActivity trong khoảng thời gian khởi động.

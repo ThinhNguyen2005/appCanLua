@@ -3,7 +3,10 @@ package com.giathinh.canlua.ui.viewmodel
 import com.giathinh.canlua.data.model.Profile
 import com.giathinh.canlua.repository.AuthManager
 import com.giathinh.canlua.repository.ProfileRepository
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseUser
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -114,7 +117,8 @@ class AuthViewModelTest {
                     "Tài khoản không tồn tại. Vui lòng đăng ký.",
                 "The email address is badly formatted." to
                     "Định dạng email không hợp lệ.",
-                "Custom failure" to "Custom failure"
+                "Internal Firebase token stacktrace" to
+                    "Đăng nhập thất bại. Vui lòng thử lại."
             )
             errorCases.forEach { (rawMsg, expectedUiMsg) ->
                 coEvery { authManager.signInWithEmailAndPassword(any(), any()) } returns
@@ -200,5 +204,36 @@ class AuthViewModelTest {
             assertFalse(vm.uiState.value.isSignedIn)
             assertEquals("Đã đăng xuất", vm.uiState.value.info)
             assertEquals(false, vm.uiState.value.needsProfileSetup)
+        }
+
+    @Test
+    fun `signInEmail sanitizes typed Firebase exceptions and never leaks raw internal messages`() =
+        runTest(testDispatcher) {
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            val networkEx = mockk<FirebaseNetworkException> {
+                every { message } returns "Raw internal network stack"
+            }
+            val invalidUserEx = mockk<FirebaseAuthInvalidUserException> {
+                every { message } returns "Raw internal user record missing"
+            }
+            val invalidCredsEx = mockk<FirebaseAuthInvalidCredentialsException> {
+                every { message } returns "Raw internal invalid password hash"
+            }
+
+            val cases = listOf(
+                networkEx to "Không có kết nối mạng. Vui lòng kiểm tra lại Internet.",
+                invalidUserEx to "Tài khoản không tồn tại. Vui lòng đăng ký.",
+                invalidCredsEx to "Email hoặc mật khẩu không chính xác."
+            )
+
+            cases.forEach { (ex, expectedUiMsg) ->
+                coEvery { authManager.signInWithEmailAndPassword(any(), any()) } returns Result.failure(ex)
+                vm.signInEmail("farmer@canlua.vn", "secret")
+                advanceUntilIdle()
+                assertEquals(expectedUiMsg, vm.uiState.value.error)
+                assertFalse(vm.uiState.value.error.orEmpty().contains("Raw internal"))
+            }
         }
 }

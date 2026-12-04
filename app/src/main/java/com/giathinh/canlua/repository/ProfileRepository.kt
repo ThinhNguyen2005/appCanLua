@@ -39,10 +39,12 @@ class ProfileRepository @Inject constructor(
         val uid = profile.uid.ifBlank { auth.currentUser?.uid.orEmpty() }
         if (uid.isBlank()) return false
         val savedProfile = profile.copy(uid = uid)
-        val encryptedProfile = savedProfile.copy(cccd = CccdCrypto.encrypt(savedProfile.cccd).orEmpty())
+        val encryptedProfile = savedProfile.copy(cccd = CccdCrypto.encrypt(savedProfile.cccd, uid).orEmpty())
         profileDao.insert(encryptedProfile)
         runCatching {
-            firestore.collection("profiles").document(uid).set(encryptedProfile).await()
+            firestore.collection("profiles").document(uid)
+                .set(encryptedProfile, com.google.firebase.firestore.SetOptions.merge())
+                .await()
         }
         return true
     }
@@ -53,7 +55,7 @@ class ProfileRepository @Inject constructor(
 
         val local = profileDao.getProfileByUid(uid).first()
         if (local != null) {
-            return local.copy(cccd = CccdCrypto.decrypt(local.cccd).orEmpty())
+            return local.copy(cccd = decryptProfileCccd(local.cccd, uid))
         }
 
         val snapshot = runCatching {
@@ -68,7 +70,7 @@ class ProfileRepository @Inject constructor(
                 region = data["region"] as? String ?: "",
                 note = data["note"] as? String ?: "",
                 role = data["role"] as? String ?: "FARMER",
-                cccd = CccdCrypto.decrypt(data["cccd"] as? String ?: "").orEmpty(),
+                cccd = decryptProfileCccd(data["cccd"] as? String, uid),
                 username = data["username"] as? String ?: "",
                 email = data["email"] as? String ?: "",
                 roleGrantedBy = data["roleGrantedBy"] as? String ?: "self",
@@ -77,7 +79,7 @@ class ProfileRepository @Inject constructor(
         }
 
         if (remote != null) {
-            val encryptedRemote = remote.copy(cccd = CccdCrypto.encrypt(remote.cccd).orEmpty())
+            val encryptedRemote = remote.copy(cccd = CccdCrypto.encrypt(remote.cccd, uid).orEmpty())
             profileDao.insert(encryptedRemote)
         }
         return remote
@@ -103,9 +105,19 @@ class ProfileRepository @Inject constructor(
             }
         } else {
             profileDao.getProfileByUid(uid).map { profile ->
-                profile?.copy(cccd = CccdCrypto.decrypt(profile.cccd).orEmpty())
+                profile?.copy(cccd = decryptProfileCccd(profile.cccd, uid))
             }
         }
+    }
+
+    private fun decryptProfileCccd(cipherText: String?, uid: String): String {
+        if (cipherText.isNullOrBlank()) return ""
+        val uidDecrypted = CccdCrypto.decrypt(cipherText, uid).orEmpty()
+        if (uidDecrypted.isNotBlank() && uidDecrypted != cipherText) {
+            return uidDecrypted
+        }
+        val fallbackDecrypted = CccdCrypto.decrypt(cipherText, null).orEmpty()
+        return fallbackDecrypted.ifBlank { uidDecrypted }
     }
 
     suspend fun deleteCurrent() {

@@ -17,8 +17,12 @@ import com.giathinh.canlua.data.model.deserializeCard
 import com.giathinh.canlua.domain.CardError
 import com.giathinh.canlua.domain.CardMutationResult
 import com.giathinh.canlua.util.RiceSettlement
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import androidx.room.withTransaction
 import com.giathinh.canlua.util.CccdCrypto
 import kotlin.math.roundToLong
@@ -35,6 +39,7 @@ import javax.inject.Singleton
  *
  * Mọi `insert*` tự gán `ownerUid` cho card mới. UI không cần biết về uid.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class CardRepository @Inject constructor(
     private val db: AppDatabase,
@@ -50,24 +55,22 @@ class CardRepository @Inject constructor(
     /** Empty string khi chưa sign-in → DAO query trả empty (không match row nào). */
     private fun uid(): String = authManager.currentUser?.uid.orEmpty()
 
+    private fun observeUid(): Flow<String> =
+        authManager.authStateFlow
+            .map { it?.uid.orEmpty() }
+            .onStart { emit(uid()) }
+            .distinctUntilChanged()
+
     private fun newSyncId(): String = java.util.UUID.randomUUID().toString()
 
     /** Đảm bảo tồn tại hàng trạng thái sync cho phiếu (idempotent). */
-    private suspend fun ensureSyncState(syncId: String, ownerUid: String, revision: Long, state: String) {
-        val existing = syncStateDao.getBySyncId(syncId)
-        if (existing == null) {
-            syncStateDao.insert(
-                com.giathinh.canlua.data.model.CardSyncState(
-                    syncId = syncId, ownerUid = ownerUid, localRevision = revision, protocolState = state
-                )
-            )
-        } else {
-            syncStateDao.update(existing.copy(localRevision = revision, protocolState = state))
-        }
-    }
+    private suspend fun ensureSyncState(syncId: String, ownerUid: String, revision: Long, state: String) =
+        upsertCardSyncState(syncStateDao, syncId, ownerUid, revision, state)
 
-    fun getAllCards(): Flow<List<Card>> = cardDao.getAllCards(uid()).map { list ->
-        list.map { it.copy(cccd = CccdCrypto.decrypt(it.cccd, it.ownerUid)) }
+    fun getAllCards(): Flow<List<Card>> = observeUid().flatMapLatest { currentUid ->
+        cardDao.getAllCards(currentUid).map { list ->
+            list.map { it.copy(cccd = CccdCrypto.decrypt(it.cccd, it.ownerUid)) }
+        }
     }
 
     suspend fun getCardsWithDetails(uid: String = uid()): List<com.giathinh.canlua.data.model.CardWithDetails> {
@@ -110,8 +113,10 @@ class CardRepository @Inject constructor(
         count
     }
 
-    fun getCardByIdFlow(id: Long): Flow<Card?> = cardDao.getCardByIdFlow(id, uid()).map { card ->
-        card?.copy(cccd = CccdCrypto.decrypt(card.cccd, card.ownerUid))
+    fun getCardByIdFlow(id: Long): Flow<Card?> = observeUid().flatMapLatest { currentUid ->
+        cardDao.getCardByIdFlow(id, currentUid).map { card ->
+            card?.copy(cccd = CccdCrypto.decrypt(card.cccd, card.ownerUid))
+        }
     }
 
     suspend fun getCardById(id: Long): Card? = cardDao.getCardById(id, uid())?.let {
@@ -367,26 +372,18 @@ class CardRepository @Inject constructor(
         db.withTransaction {
             // 1. Ghi tombstone trước — pull sync sẽ skip phiếu này dù cloud vẫn có doc.
             if (ownerUid.isNotBlank()) {
-                deletedCardDao.insert(
-                    com.giathinh.canlua.data.model.DeletedCard(
-                        ownerUid    = ownerUid,
-                        firestoreId = card.firestoreId,
-                        localId     = card.id,
-                        cardJson    = card.serialize(),
-                        name        = card.name,
-                        traderName  = card.traderName,
-                        totalWeight = card.totalWeight,
-                        totalAmount = card.totalAmount,
-                        cardDate    = card.date.time,
-                        seasonLabel = card.seasonLabel,
-                        riceVariety = card.riceVariety,
-                        // Nếu card chưa từng sync (firestoreId null), không cần xoá cloud.
-                        cloudDeleted = card.firestoreId == null
-                    )
-                )
+                deletedCardDao.insert(toDeletedTombstone(card, ownerUid))
             }
             // 2. Xoá Room — FK CASCADE tự xoá weight_entries + transactions con.
             cardDao.deleteCard(card)
+            if (ownerUid.isNotBlank() && card.syncId.isNotBlank()) {
+                ensureSyncState(
+                    card.syncId,
+                    ownerUid,
+                    card.revision,
+                    com.giathinh.canlua.data.model.CardSyncState.STATE_DELETED
+                )
+            }
         }
     }
 
@@ -441,51 +438,29 @@ class CardRepository @Inject constructor(
     suspend fun editCardFinancials(card: Card, operationId: String): CardMutationResult = db.withTransaction {
         val u = uid()
         if (u.isBlank()) return@withTransaction CardMutationResult.Failure(CardError.SessionExpired)
+        val hash = buildFinancialEditHash(card)
+        val receipt = receiptDao.get(u, operationId)
+        if (receipt != null) {
+            if (receipt.commandHash != hash) return@withTransaction CardMutationResult.Failure(CardError.Conflict)
+            val cached = cardDao.getCardById(card.id, u)
+                ?: return@withTransaction CardMutationResult.Failure(CardError.NotFound)
+            return@withTransaction CardMutationResult.Success(cached.copy(cccd = CccdCrypto.decrypt(cached.cccd, cached.ownerUid)))
+        }
         val old = cardDao.getCardById(card.id, u)
             ?: return@withTransaction CardMutationResult.Failure(CardError.NotFound)
         if (old.isLocked) return@withTransaction CardMutationResult.Failure(CardError.Locked)
-        if (!com.giathinh.canlua.domain.WeighValidation.isValidMoisture(card.moisturePercent)) {
-            return@withTransaction CardMutationResult.Failure(CardError.InvalidInput("Độ ẩm không hợp lệ"))
-        }
-        if (!com.giathinh.canlua.domain.WeighValidation.isValidImpurity(card.impurityWeight, card.impurityIsPercent)) {
-            return@withTransaction CardMutationResult.Failure(CardError.InvalidInput("Tạp chất không hợp lệ"))
-        }
-        if (!com.giathinh.canlua.domain.WeighValidation.isValidNonNegativeMoney(card.pricePerKg)) {
-            return@withTransaction CardMutationResult.Failure(CardError.InvalidInput("Đơn giá không hợp lệ"))
-        }
+        validateFinancialEditInput(card)?.let { return@withTransaction it }
         val now = System.currentTimeMillis()
         val newRevision = old.revision + 1
-        val merged = old.copy(
-            name = card.name,
-            traderName = card.traderName,
-            riceVariety = card.riceVariety,
-            seasonLabel = card.seasonLabel,
-            moisturePercent = card.moisturePercent,
-            impurityWeight = card.impurityWeight,
-            impurityIsPercent = card.impurityIsPercent,
-            pricePerKg = card.pricePerKg,
-            traderPhone = card.traderPhone,
-            fieldAddress = card.fieldAddress,
-            cccd = CccdCrypto.encrypt(card.cccd, u),
-            isPaid = card.isPaid,
-            revision = newRevision,
-            lastModifiedMs = now
-        )
-        cardDao.updateCard(merged)
-        val depositDiff = card.depositAmount - old.depositAmount
-        if (depositDiff != 0.0) {
-            transactionDao.insertTransaction(
-                Transaction(cardId = card.id, amount = depositDiff, type = com.giathinh.canlua.data.model.TransactionType.DEPOSIT, description = "Cập nhật tiền cọc", syncId = newSyncId())
-            )
-        }
-        val paidDiff = card.paidAmount - old.paidAmount
-        if (paidDiff != 0.0) {
-            transactionDao.insertTransaction(
-                Transaction(cardId = card.id, amount = paidDiff, type = com.giathinh.canlua.data.model.TransactionType.PAYMENT, description = "Cập nhật đã trả", syncId = newSyncId())
-            )
-        }
-        updateCardCalculations(card.id)
+        cardDao.updateCard(mergeCardForFinancialEdit(old, card, u, newRevision, now))
+        recordFinancialEditDeltas(transactionDao, old, card, operationId)
+        recalculateCardInternal(card.id, now)
         ensureSyncState(old.syncId, u, newRevision, com.giathinh.canlua.data.model.CardSyncState.STATE_DIRTY)
+        receiptDao.insert(
+            com.giathinh.canlua.data.model.MutationReceipt(
+                ownerUid = u, operationId = operationId, commandHash = hash, createdCardId = card.id
+            )
+        )
         val final = cardDao.getCardById(card.id, u) ?: return@withTransaction CardMutationResult.Failure(CardError.NotFound)
         CardMutationResult.Success(final.copy(cccd = CccdCrypto.decrypt(final.cccd, final.ownerUid)))
     }
@@ -617,63 +592,26 @@ class CardRepository @Inject constructor(
      *   - Tiền trả dư ghi ra `overpaidAmount` thay vì bị clamp về 0.
      */
     suspend fun updateCardCalculations(cardId: Long) = db.withTransaction {
-        val card = cardDao.getCardById(cardId, uid()) ?: return@withTransaction
-
-        // Phiếu đã chốt: không recalc để tránh đổi giá/tổng sau khi chốt.
-        if (card.isLocked) return@withTransaction
-
-        val entries = weightEntryDao.getWeightEntriesByCardIdSync(cardId)
-        val paidVnd    = (transactionDao.getTotalPaidAmountByCardId(cardId)    ?: 0.0).roundToLong()
-        val depositVnd = (transactionDao.getTotalDepositAmountByCardId(cardId) ?: 0.0).roundToLong()
-
-        // ── Tính toán bằng RiceSettlement qua mapper chung (nguồn duy nhất) ──
-        // Dùng CardSettlement để preview (ViewModel) và quyết toán (DB) không lệch.
-        val s = RiceSettlement.compute(
-            com.giathinh.canlua.domain.CardSettlement.toInput(card, entries, paidVnd, depositVnd)
-        )
-
-        // Kiểm tra bất biến — vi phạm = lỗi code, không phải lỗi user.
-        val violations = s.verify()
-        check(violations.isEmpty()) { "RiceSettlement invariant broken: $violations" }
-
-        // ── Cập nhật từng dòng (1 batch write) ──────────────────────────────
-        // rawUnits / bagUnits / impUnits / netUnits chỉ chứa dòng weight > 0,
-        // theo đúng thứ tự lọc. Map lại vào entries gốc để giữ id / firestoreId.
-        var validIdx = 0
-        val updatedEntries = entries.map { entry ->
-            if (entry.weight > 0.0) {
-                val i = validIdx++
-                entry.copy(
-                    bagWeight      = s.kg(s.bagUnits[i]),
-                    impurityWeight = s.kg(s.impurityUnits[i]),
-                    netWeight      = s.kg(s.netUnits[i])
-                )
-            } else {
-                entry.copy(bagWeight = 0.0, impurityWeight = 0.0, netWeight = 0.0)
-            }
-        }
-        // Chỉ ghi những entry thực sự thay đổi
-        val dirty = updatedEntries.filterIndexed { i, e ->
-            val old = entries[i]
-            e.bagWeight != old.bagWeight || e.impurityWeight != old.impurityWeight || e.netWeight != old.netWeight
-        }
-        if (dirty.isNotEmpty()) weightEntryDao.updateWeightEntries(dirty)
-
-        // ── Cập nhật Card ────────────────────────────────────────────────────
-        cardDao.updateCard(
-            card.copy(
-                totalWeight     = s.kg(s.totalRawUnits),
-                netWeight       = s.totalNetKg,
-                bagCount        = s.rawUnits.size,   // khớp số bao đã trừ bì
-                paidAmount      = paidVnd.toDouble(),
-                depositAmount   = depositVnd.toDouble(),
-                totalAmount     = s.totalAmountVnd.toDouble(),
-                remainingAmount = s.remainingVnd.toDouble(),
-                overpaidAmount  = s.overpaidVnd.toDouble(),
-                lastModifiedMs  = System.currentTimeMillis()
-            )
-        )
+        recalculateCardInternal(cardId, System.currentTimeMillis())
     }
+
+    /**
+     * Recalculate card totals after pulling remote changes without bumping
+     * [Card.lastModifiedMs] to wall-clock time (prevents push/pull ping-pong).
+     */
+    suspend fun recalculatePulledCard(cardId: Long, remoteLastModifiedMs: Long) = db.withTransaction {
+        recalculateCardInternal(cardId, remoteLastModifiedMs)
+    }
+
+    suspend fun markCardSynced(
+        syncId: String,
+        ownerUid: String,
+        localRevision: Long,
+        remoteRevision: String?
+    ) = ackCardSyncState(syncStateDao, syncId, ownerUid, localRevision, remoteRevision)
+
+    private suspend fun recalculateCardInternal(cardId: Long, lastModifiedMs: Long) =
+        executeCardRecalculation(cardDao, weightEntryDao, transactionDao, cardId, uid(), lastModifiedMs)
 
 
     suspend fun lockCard(cardId: Long, traderId: String) = cardDao.lockCard(cardId, traderId)
@@ -681,62 +619,51 @@ class CardRepository @Inject constructor(
     // === Phase 1: Filter ===
 
     fun getCardsByRiceVariety(variety: String): Flow<List<Card>> =
-        cardDao.getCardsByRiceVariety(variety, uid()).map { list ->
-            list.map { it.copy(cccd = CccdCrypto.decrypt(it.cccd, it.ownerUid)) }
+        observeUid().flatMapLatest { currentUid ->
+            cardDao.getCardsByRiceVariety(variety, currentUid).map { list ->
+                list.map { it.copy(cccd = CccdCrypto.decrypt(it.cccd, it.ownerUid)) }
+            }
         }
 
     fun getDistinctRiceVarieties(): Flow<List<String>> =
-        cardDao.getDistinctRiceVarieties(uid())
+        observeUid().flatMapLatest { cardDao.getDistinctRiceVarieties(it) }
 
     fun getSuggestedRiceVarieties(): Flow<List<String>> =
-        cardDao.getSuggestedRiceVarieties(uid())
+        observeUid().flatMapLatest { cardDao.getSuggestedRiceVarieties(it) }
 
     // === Phase 3: Season Statistics Dashboard ===
 
-    fun getDistinctSeasons(): Flow<List<String>> = cardDao.getDistinctSeasons(uid())
+    fun getDistinctSeasons(): Flow<List<String>> =
+        observeUid().flatMapLatest { cardDao.getDistinctSeasons(it) }
 
     /** Stats cho 1 vụ → map raw → domain. */
     fun getSeasonStats(season: String): Flow<SeasonStats> =
-        cardDao.getSeasonStats(season, uid()).map { it.toDomain(season) }
+        observeUid().flatMapLatest { cardDao.getSeasonStats(season, it).map { r -> r.toDomain(season) } }
 
     /** Stats tổng toàn bộ data — dùng khi chưa có vụ nào hoặc fallback. */
     fun getOverallStats(): Flow<SeasonStats> =
-        cardDao.getOverallStats(uid()).map { it.toDomain(season = "Tất cả") }
+        observeUid().flatMapLatest { cardDao.getOverallStats(it).map { r -> r.toDomain(season = "Tất cả") } }
 
     fun getVarietyBreakdown(season: String): Flow<List<VarietyStat>> =
-        cardDao.getVarietyBreakdown(season, uid())
+        observeUid().flatMapLatest { cardDao.getVarietyBreakdown(season, it) }
 
     fun getTopTraders(season: String): Flow<List<TraderStat>> =
-        cardDao.getTopTraders(season, uid())
+        observeUid().flatMapLatest { cardDao.getTopTraders(season, it) }
 
     fun getAllSeasonsComparison(): Flow<List<SeasonStats>> =
-        cardDao.getAllSeasonsComparison(uid()).map { rows ->
-            rows.map { row ->
-                SeasonStatsRaw(
-                    cardCount = row.cardCount,
-                    totalNetWeight = row.totalNetWeight,
-                    totalRevenue = row.totalRevenue,
-                    totalPaid = row.totalPaid,
-                    totalRemaining = row.totalRemaining,
-                    avgPrice = row.avgPrice,
-                    avgMoisture = row.avgMoisture,
-                    totalBags = row.totalBags,
-                    totalImpurity = row.totalImpurity,
-                    wetCardCount = row.wetCardCount,
-                    dryCardCount = row.dryCardCount
-                ).toDomain(row.season).copy(lastDate = row.lastDate)
-            }
+        observeUid().flatMapLatest { currentUid ->
+            cardDao.getAllSeasonsComparison(currentUid).map(::mapSeasonComparisonRows)
         }
 
     /** Lịch sử thương lái đã mua — reactive Flow từ cards table (giải mã CCCD). */
-    fun getTraderHistory(): Flow<List<TraderHistoryItem>> {
-        val currentUid = uid()
-        return cardDao.getTraderHistory(currentUid).map { list ->
-            list.map { item ->
-                item.copy(traderCccd = CccdCrypto.decrypt(item.traderCccd, currentUid))
+    fun getTraderHistory(): Flow<List<TraderHistoryItem>> =
+        observeUid().flatMapLatest { currentUid ->
+            cardDao.getTraderHistory(currentUid).map { list ->
+                list.map { item ->
+                    item.copy(traderCccd = CccdCrypto.decrypt(item.traderCccd, currentUid))
+                }
             }
         }
-    }
 
     /**
      * One-shot migration: gán toàn bộ cards orphan (ownerUid='') cho user đang
@@ -746,10 +673,16 @@ class CardRepository @Inject constructor(
      * @return số rows đã claim. 0 = không cần làm gì.
      */
     suspend fun claimOrphanCardsForCurrentUser(): Int {
-        val u = uid()
+        val user = authManager.currentUser
+        if (user == null || user.isAnonymous) return 0
+        val u = user.uid
         if (u.isBlank()) return 0
         if (cardDao.countOrphanCards() == 0) return 0
-        return cardDao.claimOrphanCards(u)
+        return db.withTransaction {
+            val claimed = cardDao.claimOrphanCards(u)
+            if (claimed > 0) syncStateDao.claimOrphanStates(u)
+            claimed
+        }
     }
     /**
      * Đếm số phiếu user hiện tại đã tạo trong ngày hôm nay (00:00 local timezone
@@ -776,3 +709,221 @@ data class CardCalculationResult(
     val totalPaid: Double,
     val totalDeposit: Double
 )
+
+private fun buildFinancialEditHash(card: Card): String =
+    "edit|${card.id}|${card.name}|${card.traderName}|${card.riceVariety}|" +
+        "${card.seasonLabel}|${card.moisturePercent}|${card.impurityWeight}|" +
+        "${card.impurityIsPercent}|${card.pricePerKg}|${card.depositAmount}|" +
+        "${card.paidAmount}|${card.isPaid}"
+
+private fun validateFinancialEditInput(card: Card): CardMutationResult.Failure? = when {
+    !com.giathinh.canlua.domain.WeighValidation.isValidMoisture(card.moisturePercent) ->
+        CardMutationResult.Failure(CardError.InvalidInput("Độ ẩm không hợp lệ"))
+    !com.giathinh.canlua.domain.WeighValidation.isValidImpurity(card.impurityWeight, card.impurityIsPercent) ->
+        CardMutationResult.Failure(CardError.InvalidInput("Tạp chất không hợp lệ"))
+    !com.giathinh.canlua.domain.WeighValidation.isValidNonNegativeMoney(card.pricePerKg) ->
+        CardMutationResult.Failure(CardError.InvalidInput("Đơn giá không hợp lệ"))
+    else -> null
+}
+
+private fun mergeCardForFinancialEdit(
+    old: Card,
+    card: Card,
+    ownerUid: String,
+    newRevision: Long,
+    now: Long
+): Card = old.copy(
+    name = card.name,
+    traderName = card.traderName,
+    riceVariety = card.riceVariety,
+    seasonLabel = card.seasonLabel,
+    moisturePercent = card.moisturePercent,
+    impurityWeight = card.impurityWeight,
+    impurityIsPercent = card.impurityIsPercent,
+    pricePerKg = card.pricePerKg,
+    traderPhone = card.traderPhone,
+    fieldAddress = card.fieldAddress,
+    cccd = CccdCrypto.encrypt(card.cccd, ownerUid),
+    isPaid = card.isPaid,
+    revision = newRevision,
+    lastModifiedMs = now
+)
+
+private fun computeDirtySettledEntries(
+    entries: List<WeightEntry>,
+    s: RiceSettlement.Settlement
+): List<WeightEntry> {
+    var validIdx = 0
+    val updatedEntries = entries.map { entry ->
+        if (entry.weight > 0.0) {
+            val i = validIdx++
+            entry.copy(
+                bagWeight = s.kg(s.bagUnits[i]),
+                impurityWeight = s.kg(s.impurityUnits[i]),
+                netWeight = s.kg(s.netUnits[i])
+            )
+        } else {
+            entry.copy(bagWeight = 0.0, impurityWeight = 0.0, netWeight = 0.0)
+        }
+    }
+    return updatedEntries.filterIndexed { i, e ->
+        val old = entries[i]
+        e.bagWeight != old.bagWeight || e.impurityWeight != old.impurityWeight || e.netWeight != old.netWeight
+    }
+}
+
+private suspend fun upsertCardSyncState(
+    syncStateDao: com.giathinh.canlua.data.dao.CardSyncStateDao,
+    syncId: String,
+    ownerUid: String,
+    revision: Long,
+    state: String
+) {
+    val existing = syncStateDao.getBySyncId(syncId)
+    if (existing == null) {
+        syncStateDao.insert(
+            com.giathinh.canlua.data.model.CardSyncState(
+                syncId = syncId, ownerUid = ownerUid, localRevision = revision, protocolState = state
+            )
+        )
+    } else {
+        syncStateDao.update(existing.copy(localRevision = revision, protocolState = state))
+    }
+}
+
+private suspend fun ackCardSyncState(
+    syncStateDao: com.giathinh.canlua.data.dao.CardSyncStateDao,
+    syncId: String,
+    ownerUid: String,
+    localRevision: Long,
+    remoteRevision: String?
+) {
+    if (syncId.isBlank() || ownerUid.isBlank()) return
+    val existing = syncStateDao.getBySyncId(syncId)
+    if (existing == null) {
+        syncStateDao.insert(
+            com.giathinh.canlua.data.model.CardSyncState(
+                syncId = syncId,
+                ownerUid = ownerUid,
+                localRevision = localRevision,
+                baseRemoteRevision = remoteRevision,
+                ackedRemoteRevision = remoteRevision,
+                protocolState = com.giathinh.canlua.data.model.CardSyncState.STATE_SYNCED
+            )
+        )
+    } else {
+        syncStateDao.markAcked(
+            syncId = syncId,
+            base = remoteRevision,
+            acked = remoteRevision,
+            state = com.giathinh.canlua.data.model.CardSyncState.STATE_SYNCED
+        )
+    }
+}
+
+private fun toDeletedTombstone(card: Card, ownerUid: String) =
+    com.giathinh.canlua.data.model.DeletedCard(
+        ownerUid = ownerUid,
+        firestoreId = card.firestoreId,
+        localId = card.id,
+        cardJson = card.serialize(),
+        name = card.name,
+        traderName = card.traderName,
+        totalWeight = card.totalWeight,
+        totalAmount = card.totalAmount,
+        cardDate = card.date.time,
+        seasonLabel = card.seasonLabel,
+        riceVariety = card.riceVariety,
+        cloudDeleted = card.firestoreId == null
+    )
+
+private suspend fun recordFinancialEditDeltas(
+    transactionDao: TransactionDao,
+    old: Card,
+    updated: Card,
+    operationId: String
+) {
+    val depositDiff = updated.depositAmount - old.depositAmount
+    if (depositDiff != 0.0) {
+        transactionDao.insertTransaction(
+            Transaction(
+                cardId = updated.id,
+                amount = depositDiff,
+                type = com.giathinh.canlua.data.model.TransactionType.DEPOSIT,
+                description = "Cập nhật tiền cọc",
+                syncId = java.util.UUID.randomUUID().toString(),
+                operationId = "${operationId}_dep"
+            )
+        )
+    }
+    val paidDiff = updated.paidAmount - old.paidAmount
+    if (paidDiff != 0.0) {
+        transactionDao.insertTransaction(
+            Transaction(
+                cardId = updated.id,
+                amount = paidDiff,
+                type = com.giathinh.canlua.data.model.TransactionType.PAYMENT,
+                description = "Cập nhật đã trả",
+                syncId = java.util.UUID.randomUUID().toString(),
+                operationId = "${operationId}_pay"
+            )
+        )
+    }
+}
+
+private suspend fun executeCardRecalculation(
+    cardDao: CardDao,
+    weightEntryDao: WeightEntryDao,
+    transactionDao: TransactionDao,
+    cardId: Long,
+    uid: String,
+    lastModifiedMs: Long
+) {
+    val card = cardDao.getCardById(cardId, uid) ?: return
+    if (card.isLocked) return
+
+    val entries = weightEntryDao.getWeightEntriesByCardIdSync(cardId)
+    val paidVnd = (transactionDao.getTotalPaidAmountByCardId(cardId) ?: 0.0).roundToLong()
+    val depositVnd = (transactionDao.getTotalDepositAmountByCardId(cardId) ?: 0.0).roundToLong()
+
+    val s = RiceSettlement.compute(
+        com.giathinh.canlua.domain.CardSettlement.toInput(card, entries, paidVnd, depositVnd)
+    )
+    val violations = s.verify()
+    check(violations.isEmpty()) { "RiceSettlement invariant broken: $violations" }
+
+    val dirty = computeDirtySettledEntries(entries, s)
+    if (dirty.isNotEmpty()) weightEntryDao.updateWeightEntries(dirty)
+
+    cardDao.updateCard(
+        card.copy(
+            totalWeight = s.kg(s.totalRawUnits),
+            netWeight = s.totalNetKg,
+            bagCount = s.rawUnits.size,
+            paidAmount = paidVnd.toDouble(),
+            depositAmount = depositVnd.toDouble(),
+            totalAmount = s.totalAmountVnd.toDouble(),
+            remainingAmount = s.remainingVnd.toDouble(),
+            overpaidAmount = s.overpaidVnd.toDouble(),
+            lastModifiedMs = lastModifiedMs
+        )
+    )
+}
+
+private fun mapSeasonComparisonRows(
+    rows: List<com.giathinh.canlua.data.dao.SeasonStatsWithLabel>
+): List<SeasonStats> = rows.map { row ->
+    SeasonStatsRaw(
+        cardCount = row.cardCount,
+        totalNetWeight = row.totalNetWeight,
+        totalRevenue = row.totalRevenue,
+        totalPaid = row.totalPaid,
+        totalRemaining = row.totalRemaining,
+        avgPrice = row.avgPrice,
+        avgMoisture = row.avgMoisture,
+        totalBags = row.totalBags,
+        totalImpurity = row.totalImpurity,
+        wetCardCount = row.wetCardCount,
+        dryCardCount = row.dryCardCount
+    ).toDomain(row.season).copy(lastDate = row.lastDate)
+}

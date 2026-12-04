@@ -188,7 +188,7 @@ interface CardDao {
     @Query("""
         SELECT * FROM cards
         WHERE ownerUid = :uid
-          AND firestoreId IS NULL
+          AND (firestoreId IS NULL OR firestoreId = '')
           AND date = :date
           AND name = :name
           AND ABS(totalWeight - :totalWeight) < 0.01
@@ -202,10 +202,10 @@ interface CardDao {
     ): Card?
 
     /** Cards của user chưa từng sync lên Firestore — dùng cho backfill push. */
-    @Query("SELECT * FROM cards WHERE ownerUid = :uid AND firestoreId IS NULL")
+    @Query("SELECT * FROM cards WHERE ownerUid = :uid AND (firestoreId IS NULL OR firestoreId = '')")
     suspend fun getUnsyncedCards(uid: String): List<Card>
 
-    @Query("SELECT COUNT(*) FROM cards WHERE ownerUid = :uid AND firestoreId IS NULL")
+    @Query("SELECT COUNT(*) FROM cards WHERE ownerUid = :uid AND (firestoreId IS NULL OR firestoreId = '')")
     suspend fun countUnsyncedCards(uid: String): Int
 
     companion object {

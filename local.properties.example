@@ -9,15 +9,15 @@ sdk.dir=YOUR_ANDROID_SDK_DIR_PATH
 # Google Maps API Key (for purchase map)
 MAPS_API_KEY=YOUR_MAPS_API_KEY_HERE
 
-# Google Apps Script Handshake Token
-APP_HANDSHAKE_TOKEN=YOUR_APP_HANDSHAKE_TOKEN_HERE
+# Backend HTTPS Proxy URL (GAS / Cloud Functions proxy for AI Chat & Telegram feedback)
+# Do NOT put OpenRouter, Telegram bot, or GAS handshake secrets in local.properties / APK.
+BACKEND_PROXY_URL=https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec
 
-# Telegram (notifications & feedback bots)
-TELEGRAM_BOT_TOKEN=YOUR_TELEGRAM_BOT_TOKEN_HERE
-TELEGRAM_ADMIN_CHAT_ID=YOUR_TELEGRAM_ADMIN_CHAT_ID_HERE
-
-# OpenRouter (AI chat — Gemini Flash via openrouter.ai)
-OPENROUTER_API_KEY=YOUR_OPENROUTER_API_KEY_HERE
+# Release Signing Keystore (NEVER commit keystore or passwords)
+RELEASE_STORE_FILE=keystore/canlua-release.jks
+RELEASE_STORE_PASSWORD=YOUR_STORE_PASSWORD
+RELEASE_KEY_ALIAS=YOUR_KEY_ALIAS
+RELEASE_KEY_PASSWORD=YOUR_KEY_PASSWORD
 
 # Supabase — rice_prices + news_articles storage
 # Get from: https://app.supabase.com → Project Settings → API

@@ -214,7 +214,7 @@ object PremiumState {
         val plan = if (isGuest) null else prefs.getString(KEY_PLAN, null)
         val isEarlyAdopterApplied = !isGuest && prefs.getBoolean(KEY_EARLY_ADOPTER_APPLIED, false)
         val now = System.currentTimeMillis()
-        val withinGrace = lastVerified > 0L && (now - lastVerified) <= GRACE_MS
+        val withinGrace = lastVerified > 0L && now >= lastVerified && (now - lastVerified) <= GRACE_MS
         val active = stored && withinGrace && !isGuest
 
         _isPremium.value = active

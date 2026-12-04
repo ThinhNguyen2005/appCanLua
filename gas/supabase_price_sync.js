@@ -24,18 +24,27 @@
  */
 
 // ─── CONFIG ─────────────────────────────────────────────────
+// KHÔNG hardcode URL/key trong source code.
+// Thiết lập trong Project Settings -> Script Properties:
+//   - SPREADSHEET_ID (tùy chọn nếu override)
+//   - SUPABASE_URL
+//   - SUPABASE_SERVICE_ROLE_KEY
 var CONFIG = {
   SPREADSHEET_ID: '1OdzBJNS0c2jQcnt-W3bqMVj47bHgQGKYwgqGeIYcQxk',
   SHEET_NAME: 'Prices',
   DATA_START_ROW: 2,
-
-  // Supabase project credentials
-  SUPABASE_URL: 'https://wuongoybucznvfbuzzjh.supabase.co',
-  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind1b25nb3lidWN6bnZmYnV6empoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkyMDY4NjMsImV4cCI6MjA5NDc4Mjg2M30.laUhoFYWhf16p4D3Bqngf9xhPzI20YE_TNlG-W8CAMI',
-  SUPABASE_GAS_KEY: 'gas_sync_secret_68593',
-
-  TABLE: 'rice_prices',
+  TABLE: 'rice_prices'
 };
+
+function getSupabaseRuntimeConfig_() {
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty('SUPABASE_URL') || '';
+  var serviceRoleKey = props.getProperty('SUPABASE_SERVICE_ROLE_KEY') || '';
+  if (!url || !serviceRoleKey) {
+    throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in Script Properties.');
+  }
+  return { url: url.replace(/\/+$/, ''), key: serviceRoleKey };
+}
 
 // ─── COLUMNS ────────────────────────────────────────────────
 var COL = {
@@ -120,13 +129,13 @@ function syncPricesToSupabase() {
  * Uses "Prefer: resolution=merge-duplicates" — insert or update by primary key.
  */
 function supabaseUpsert(table, rows) {
-  var url = CONFIG.SUPABASE_URL + '/rest/v1/' + table;
+  var sb = getSupabaseRuntimeConfig_();
+  var url = sb.url + '/rest/v1/' + encodeURIComponent(table);
   var options = {
     method: 'post',
     headers: {
-      'apikey': CONFIG.SUPABASE_ANON_KEY,
-      'Authorization': 'Bearer ' + CONFIG.SUPABASE_ANON_KEY,
-      'x-gas-key': CONFIG.SUPABASE_GAS_KEY,
+      'apikey': sb.key,
+      'Authorization': 'Bearer ' + sb.key,
       'Content-Type': 'application/json',
       'Prefer': 'resolution=merge-duplicates'
     },
@@ -148,18 +157,18 @@ function supabaseUpsert(table, rows) {
 // ─── HELPERS ────────────────────────────────────────────────
 /** Mark a variety as inactive (soft-delete). */
 function deactivateVariety(variety, region) {
+  var sb = getSupabaseRuntimeConfig_();
   var id = (variety + '_' + (region || 'ĐBSCL'))
     .toLowerCase()
     .replace(/\s+/g, '_')
     .replace(/[^a-z0-9_]/g, '');
 
-  var url = CONFIG.SUPABASE_URL + '/rest/v1/' + CONFIG.TABLE + '?id=eq.' + encodeURIComponent(id);
+  var url = sb.url + '/rest/v1/' + CONFIG.TABLE + '?id=eq.' + encodeURIComponent(id);
   var options = {
     method: 'patch',
     headers: {
-      'apikey': CONFIG.SUPABASE_ANON_KEY,
-      'Authorization': 'Bearer ' + CONFIG.SUPABASE_ANON_KEY,
-      'x-gas-key': CONFIG.SUPABASE_GAS_KEY,
+      'apikey': sb.key,
+      'Authorization': 'Bearer ' + sb.key,
       'Content-Type': 'application/json'
     },
     payload: JSON.stringify({ active: false, updated_at: new Date().getTime() }),
@@ -172,13 +181,14 @@ function deactivateVariety(variety, region) {
 
 /** Fetch current prices from Supabase (for verification). */
 function listActivePrices() {
-  var url = CONFIG.SUPABASE_URL + '/rest/v1/' + CONFIG.TABLE
+  var sb = getSupabaseRuntimeConfig_();
+  var url = sb.url + '/rest/v1/' + CONFIG.TABLE
     + '?active=eq.true&order=updated_at.desc&select=variety,price_min,price_max,trend,region';
   var options = {
     method: 'get',
     headers: {
-      'apikey': CONFIG.SUPABASE_ANON_KEY,
-      'Authorization': 'Bearer ' + CONFIG.SUPABASE_ANON_KEY
+      'apikey': sb.key,
+      'Authorization': 'Bearer ' + sb.key
     },
     muteHttpExceptions: true
   };
