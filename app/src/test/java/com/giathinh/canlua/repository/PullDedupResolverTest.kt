@@ -143,4 +143,17 @@ class PullDedupResolverTest {
         val second = PullDedupResolver.resolve(fs, byFirestoreId = stamped) { null }
         assertTrue("Lần 2 phải SKIP, không insert", second is PullDedupResolver.Action.Skip)
     }
+
+    @Test
+    fun `composite key match when local orphan is newer returns LinkOnly`() = runBlocking {
+        val fs = fsCard(id = "fs-old", name = "A", totalWeight = 500.0, lastModified = 1000L)
+        val newerOrphan = localCard(id = 99L, firestoreId = null, name = "A", totalWeight = 500.0, lastModified = 5000L)
+
+        val result = PullDedupResolver.resolve(fs, byFirestoreId = null) { newerOrphan }
+
+        assertTrue(result is PullDedupResolver.Action.LinkOnly)
+        val link = result as PullDedupResolver.Action.LinkOnly
+        assertEquals(99L, link.localId)
+        assertEquals("fs-old", link.firestoreId)
+    }
 }

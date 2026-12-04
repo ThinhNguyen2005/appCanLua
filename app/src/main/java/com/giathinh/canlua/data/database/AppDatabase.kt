@@ -35,7 +35,7 @@ import com.giathinh.canlua.data.converter.DateConverter
         com.giathinh.canlua.data.model.MutationReceipt::class,
         com.giathinh.canlua.data.model.SyncOutbox::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 @TypeConverters(DateConverter::class)
@@ -80,7 +80,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_16_17,
                     MIGRATION_17_18,
                     MIGRATION_18_19,
-                    MIGRATION_19_20
+                    MIGRATION_19_20,
+                    MIGRATION_20_21
                 ).setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .build()
                 INSTANCE = instance
@@ -415,86 +416,135 @@ abstract class AppDatabase : RoomDatabase() {
          */
         val MIGRATION_19_20 = object : Migration(19, 20) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // --- Cards ---
-                db.execSQL("ALTER TABLE cards ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
-                db.execSQL("ALTER TABLE cards ADD COLUMN syncId TEXT NOT NULL DEFAULT ''")
-                db.execSQL("UPDATE cards SET syncId = COALESCE(firestoreId, lower(hex(randomblob(16)))) WHERE syncId = ''")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cards_syncId` ON `cards` (`syncId`)")
+                migrateV20EntityColumns(db)
+                createV20SyncMetadataTables(db)
+            }
+        }
 
-                // --- Weight entries ---
-                db.execSQL("ALTER TABLE weight_entries ADD COLUMN syncId TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE weight_entries ADD COLUMN ordinal INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("UPDATE weight_entries SET syncId = COALESCE(firestoreId, lower(hex(randomblob(16)))) WHERE syncId = ''")
+        private fun migrateV20EntityColumns(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE cards ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE cards ADD COLUMN syncId TEXT NOT NULL DEFAULT ''")
+            db.execSQL(
+                """
+                UPDATE cards SET syncId = COALESCE(NULLIF(firestoreId, ''), lower(hex(randomblob(16))))
+                WHERE syncId = ''
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                UPDATE cards SET syncId = lower(hex(randomblob(16)))
+                WHERE EXISTS (SELECT 1 FROM cards c2 WHERE c2.syncId = cards.syncId AND c2.id < cards.id)
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_cards_syncId` ON `cards` (`syncId`)")
+
+            db.execSQL("ALTER TABLE weight_entries ADD COLUMN syncId TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE weight_entries ADD COLUMN ordinal INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                """
+                UPDATE weight_entries SET syncId = COALESCE(NULLIF(firestoreId, ''), lower(hex(randomblob(16))))
+                WHERE syncId = ''
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                UPDATE weight_entries SET ordinal = (
+                    SELECT COUNT(*) FROM weight_entries w2
+                    WHERE w2.cardId = weight_entries.cardId
+                      AND (w2.timestamp < weight_entries.timestamp
+                           OR (w2.timestamp = weight_entries.timestamp AND w2.id < weight_entries.id))
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_weight_entries_cardId_ordinal` ON `weight_entries` (`cardId`, `ordinal`)")
+
+            db.execSQL("ALTER TABLE transactions ADD COLUMN syncId TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE transactions ADD COLUMN operationId TEXT")
+            db.execSQL(
+                """
+                UPDATE transactions SET syncId = COALESCE(NULLIF(firestoreId, ''), lower(hex(randomblob(16))))
+                WHERE syncId = ''
+                """.trimIndent()
+            )
+        }
+
+        private fun createV20SyncMetadataTables(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `card_sync_state` (
+                    `syncId` TEXT NOT NULL,
+                    `ownerUid` TEXT NOT NULL,
+                    `localRevision` INTEGER NOT NULL,
+                    `baseRemoteRevision` TEXT,
+                    `ackedRemoteRevision` TEXT,
+                    `protocolState` TEXT NOT NULL,
+                    PRIMARY KEY(`syncId`)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_sync_state_ownerUid` ON `card_sync_state` (`ownerUid`)")
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO card_sync_state (syncId, ownerUid, localRevision, baseRemoteRevision, ackedRemoteRevision, protocolState)
+                SELECT syncId, ownerUid, revision, NULL, NULL, 'LEGACY' FROM cards WHERE syncId != ''
+                """.trimIndent()
+            )
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `mutation_receipts` (
+                    `ownerUid` TEXT NOT NULL,
+                    `operationId` TEXT NOT NULL,
+                    `commandHash` TEXT NOT NULL,
+                    `createdCardId` INTEGER,
+                    `resultCode` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`ownerUid`, `operationId`)
+                )
+                """.trimIndent()
+            )
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `sync_outbox` (
+                    `ownerUid` TEXT NOT NULL,
+                    `syncId` TEXT NOT NULL,
+                    `localRevision` INTEGER NOT NULL,
+                    `sessionGeneration` INTEGER NOT NULL,
+                    `baseRemoteRevision` TEXT,
+                    `payload` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`ownerUid`, `syncId`, `localRevision`)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_outbox_ownerUid` ON `sync_outbox` (`ownerUid`)")
+        }
+
+        /**
+         * Phase v21: Ensure composite cards indices exist, repair any duplicate/empty syncIds
+         * from legacy v19->v20 upgrades, backfill missing card_sync_state rows, and drop
+         * unused legacy weather_cache table.
+         */
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cards_ownerUid` ON `cards` (`ownerUid`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cards_ownerUid_date` ON `cards` (`ownerUid`, `date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cards_ownerUid_riceVariety` ON `cards` (`ownerUid`, `riceVariety`)")
                 db.execSQL(
                     """
-                    UPDATE weight_entries SET ordinal = (
-                        SELECT COUNT(*) FROM weight_entries w2
-                        WHERE w2.cardId = weight_entries.cardId
-                          AND (w2.timestamp < weight_entries.timestamp
-                               OR (w2.timestamp = weight_entries.timestamp AND w2.id < weight_entries.id))
-                    )
+                    UPDATE cards SET syncId = lower(hex(randomblob(16)))
+                    WHERE syncId = ''
+                       OR EXISTS (SELECT 1 FROM cards c2 WHERE c2.syncId = cards.syncId AND c2.id < cards.id)
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_weight_entries_cardId_ordinal` ON `weight_entries` (`cardId`, `ordinal`)")
-
-                // --- Transactions ---
-                db.execSQL("ALTER TABLE transactions ADD COLUMN syncId TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE transactions ADD COLUMN operationId TEXT")
-                db.execSQL("UPDATE transactions SET syncId = COALESCE(firestoreId, lower(hex(randomblob(16)))) WHERE syncId = ''")
-
-                // --- Card sync state (tồn tại sau khi xóa phiếu) ---
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS `card_sync_state` (
-                        `syncId` TEXT NOT NULL,
-                        `ownerUid` TEXT NOT NULL,
-                        `localRevision` INTEGER NOT NULL,
-                        `baseRemoteRevision` TEXT,
-                        `ackedRemoteRevision` TEXT,
-                        `protocolState` TEXT NOT NULL,
-                        PRIMARY KEY(`syncId`)
-                    )
+                    INSERT OR IGNORE INTO card_sync_state (syncId, ownerUid, localRevision, baseRemoteRevision, ackedRemoteRevision, protocolState)
+                    SELECT syncId, ownerUid, revision, NULL, NULL, 'LEGACY' FROM cards WHERE syncId != ''
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_card_sync_state_ownerUid` ON `card_sync_state` (`ownerUid`)")
-                db.execSQL(
-                    """
-                    INSERT INTO card_sync_state (syncId, ownerUid, localRevision, baseRemoteRevision, ackedRemoteRevision, protocolState)
-                    SELECT syncId, ownerUid, revision, NULL, NULL, 'LEGACY' FROM cards
-                    """.trimIndent()
-                )
-
-                // --- Mutation receipts (idempotency) ---
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `mutation_receipts` (
-                        `ownerUid` TEXT NOT NULL,
-                        `operationId` TEXT NOT NULL,
-                        `commandHash` TEXT NOT NULL,
-                        `createdCardId` INTEGER,
-                        `resultCode` TEXT NOT NULL,
-                        `createdAt` INTEGER NOT NULL,
-                        PRIMARY KEY(`ownerUid`, `operationId`)
-                    )
-                    """.trimIndent()
-                )
-
-                // --- Sync outbox (snapshot bất biến) ---
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `sync_outbox` (
-                        `ownerUid` TEXT NOT NULL,
-                        `syncId` TEXT NOT NULL,
-                        `localRevision` INTEGER NOT NULL,
-                        `sessionGeneration` INTEGER NOT NULL,
-                        `baseRemoteRevision` TEXT,
-                        `payload` TEXT NOT NULL,
-                        `createdAt` INTEGER NOT NULL,
-                        PRIMARY KEY(`ownerUid`, `syncId`, `localRevision`)
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_outbox_ownerUid` ON `sync_outbox` (`ownerUid`)")
+                db.execSQL("DROP TABLE IF EXISTS `weather_cache`")
             }
         }
     }

@@ -123,7 +123,7 @@ class SyncableCardRepositoryTest {
         val created = (result as CardMutationResult.Success).card
         assertEquals(10L, created.id)
         assertEquals("082099111222", created.cccd)
-        assertTrue(insertedSlot.captured.cccd?.startsWith("v2:") == true)
+        assertTrue(insertedSlot.captured.cccd?.startsWith("v3:") == true)
         coVerify(exactly = 1) {
             transactionDao.insertTransaction(match { it.type == TransactionType.DEPOSIT && it.amount == 2_000_000.0 })
         }
@@ -302,7 +302,7 @@ class SyncableCardRepositoryTest {
         assertEquals(31L, restoredId)
         assertNull(restoredSlot.captured.firestoreId)
         assertEquals(1L, restoredSlot.captured.revision)
-        assertTrue(restoredSlot.captured.cccd?.startsWith("v2:") == true)
+        assertTrue(restoredSlot.captured.cccd?.startsWith("v3:") == true)
         assertEquals("082099111222", CccdCrypto.decrypt(restoredSlot.captured.cccd, TEST_UID))
         coVerify(exactly = 1) { deletedCardDao.purge(5L) }
     }
@@ -325,6 +325,68 @@ class SyncableCardRepositoryTest {
         assertTrue(validPatch is CardMutationResult.Success)
         coVerify(exactly = 1) { cardDao.updateCard(match { it.name == "Chú Ba Mới" && it.revision == 2L }) }
         verify(exactly = 1) { syncManager.scheduleImmediateSync() }
+    }
+
+    @Test
+    fun `editCardFinancials honors operationId idempotency and rejects mismatched replay`() = runTest {
+        val existing = sampleCard(id = 41L, isLocked = false, revision = 2L).copy(
+            name = "Edited",
+            moisturePercent = 14.0,
+            impurityWeight = 0.0,
+            pricePerKg = 7_500.0
+        )
+        val expectedHash = "edit|41|Edited|${existing.traderName}|${existing.riceVariety}|" +
+            "${existing.seasonLabel}|14.0|0.0|false|7500.0|0.0|0.0|false"
+        coEvery { receiptDao.get(TEST_UID, "op-edit-1") } returns MutationReceipt(
+            ownerUid = TEST_UID,
+            operationId = "op-edit-1",
+            commandHash = expectedHash,
+            createdCardId = 41L
+        )
+        coEvery { cardDao.getCardById(41L, TEST_UID) } returns existing
+
+        val replay = cardRepository.editCardFinancials(existing, operationId = "op-edit-1")
+        assertTrue(replay is CardMutationResult.Success)
+        coVerify(exactly = 0) { cardDao.updateCard(any()) }
+
+        val conflicting = cardRepository.editCardFinancials(
+            existing.copy(pricePerKg = 8_000.0),
+            operationId = "op-edit-1"
+        )
+        assertEquals(CardMutationResult.Failure(CardError.Conflict), conflicting)
+    }
+
+    @Test
+    fun `deleteCard marks CardSyncState as STATE_DELETED`() = runTest {
+        val card = sampleCard(id = 42L, revision = 3L).copy(syncId = "sync-42")
+
+        cardRepository.deleteCard(card)
+
+        coVerify(exactly = 1) {
+            syncStateDao.insert(
+                match {
+                    it.syncId == "sync-42" &&
+                        it.ownerUid == TEST_UID &&
+                        it.localRevision == 3L &&
+                        it.protocolState == CardSyncState.STATE_DELETED
+                }
+            )
+        }
+    }
+
+    @Test
+    fun `claimOrphanCardsForCurrentUser skips anonymous user and claims states when authenticated`() = runTest {
+        every { firebaseUser.isAnonymous } returns true
+        coEvery { cardDao.countOrphanCards() } returns 3
+
+        assertEquals(0, cardRepository.claimOrphanCardsForCurrentUser())
+        coVerify(exactly = 0) { cardDao.claimOrphanCards(any()) }
+
+        every { firebaseUser.isAnonymous } returns false
+        coEvery { cardDao.claimOrphanCards(TEST_UID) } returns 3
+
+        assertEquals(3, cardRepository.claimOrphanCardsForCurrentUser())
+        coVerify(exactly = 1) { syncStateDao.claimOrphanStates(TEST_UID) }
     }
 
     private companion object {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -161,7 +162,7 @@ fun PersonalInfoCard(
                     if (onCancelEdit != null) {
                         IconButton(
                             onClick = onCancelEdit,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
@@ -172,7 +173,7 @@ fun PersonalInfoCard(
                     }
                     IconButton(
                         onClick = onToggleEdit,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Save,
@@ -183,7 +184,7 @@ fun PersonalInfoCard(
                 } else {
                     IconButton(
                         onClick = onToggleEdit,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Edit,
@@ -293,7 +294,7 @@ private fun EditableRow(
         if (!editing && isSensitive && value.isNotBlank()) {
             IconButton(
                 onClick = { isSensitiveVisible = !isSensitiveVisible },
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             ) {
                 Icon(
                     imageVector = if (isSensitiveVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
@@ -364,6 +365,7 @@ private fun RoleChip(
     val context = LocalContext.current
     Box(
         modifier = modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(11.dp))
             .background(if (selected) AppColors.GreenPrimary else Color.Transparent)
             .clickable(

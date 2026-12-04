@@ -9,6 +9,7 @@ import com.giathinh.canlua.data.model.TransactionType
 import com.giathinh.canlua.data.model.WeightEntry
 import com.giathinh.canlua.repository.SyncableCardRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -57,6 +59,18 @@ class CardDetailViewModel @Inject constructor(
         }
     }
 
+    suspend fun refreshCard(cardId: Long) {
+        if (_cardId.value != cardId) {
+            _isLoading.value = true
+            _cardId.value = cardId
+        }
+        try {
+            repository.getCardById(cardId)
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
     private fun updateCardField(cardId: Long, recalculate: Boolean = true, transform: (Card) -> Card) {
         viewModelScope.launch {
             repository.patchCard(cardId, recalculate = recalculate, transform = transform)
@@ -70,9 +84,12 @@ class CardDetailViewModel @Inject constructor(
         }
     }
 
-    fun deleteCard(card: Card) {
+    fun deleteCard(card: Card, onDeleted: () -> Unit = {}) {
         viewModelScope.launch {
             repository.deleteCard(card)
+            withContext(Dispatchers.Main.immediate) {
+                onDeleted()
+            }
         }
     }
 

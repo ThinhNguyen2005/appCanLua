@@ -28,12 +28,7 @@ class GenericAsciiScaleParser : ScaleProtocolParser {
             else -> null
         }
 
-        val match = NUMBER_REGEX.find(cleaned) ?: return null
-        val numberToken = match.value
-            .replace(" ", "")
-            .replace(',', '.')
-        val weightKg = numberToken.toDoubleOrNull() ?: return null
-        if (!weightKg.isFinite() || weightKg < 0.0 || weightKg > MAX_PARSE_KG) return null
+        val weightKg = extractWeightKg(cleaned) ?: return null
 
         return ScaleReading(
             weightKg = weightKg,
@@ -42,12 +37,23 @@ class GenericAsciiScaleParser : ScaleProtocolParser {
         )
     }
 
+    private fun extractWeightKg(cleaned: String): Double? {
+        val rawToken = KG_NUMBER_REGEX.findAll(cleaned).lastOrNull()?.groupValues?.get(1)
+            ?: NUMBER_REGEX.findAll(HEADER_TOKEN_REGEX.replace(cleaned, " ")).lastOrNull()?.value
+            ?: return null
+        val normalized = rawToken.filterNot(Char::isWhitespace).replace(',', '.')
+        val weightKg = normalized.toDoubleOrNull() ?: return null
+        return weightKg.takeIf { it.isFinite() && it >= 0.0 && it <= MAX_PARSE_KG }
+    }
+
     private companion object {
         const val MAX_PARSE_KG = 500.0
         val ERROR_REGEX = Regex("\\b(OL|OVERLOAD|ERR|ERROR)\\b")
         val STABLE_REGEX = Regex("\\bST\\b")
         val UNSTABLE_REGEX = Regex("\\b(US|MO)\\b")
-        val NUMBER_REGEX = Regex("[+-]?\\s*\\d+(?:[.,]\\d+)?")
+        val KG_NUMBER_REGEX = Regex("""([+-]?\s*\d+(?:[.,]\d+)?)\s*kg\b""", RegexOption.IGNORE_CASE)
+        val HEADER_TOKEN_REGEX = Regex("""\b(?:CH|ID|NO|SCALE|UNIT)\s*[.:#-]?\s*\d+\b""", RegexOption.IGNORE_CASE)
+        val NUMBER_REGEX = Regex("""(?<![A-Za-z])[+-]?\s*\d+(?:[.,]\d+)?""")
     }
 }
 

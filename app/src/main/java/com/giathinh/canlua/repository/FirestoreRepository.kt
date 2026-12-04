@@ -4,9 +4,12 @@ import com.giathinh.canlua.data.firestore.FirestoreCard
 import com.giathinh.canlua.data.firestore.FirestoreTransaction
 import com.giathinh.canlua.data.firestore.FirestoreWeightEntry
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -50,11 +53,13 @@ class FirestoreRepository @Inject constructor(
         ownerUid: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            val currentUid = userId
+            if (currentUid.isNullOrBlank() || ownerUid.isBlank() || ownerUid != currentUid) {
+                return@withContext Result.failure(IllegalStateException("User session mismatch or not logged in"))
+            }
+
             val batch = firestore.batch()
             val now = System.currentTimeMillis()
-            // T05: dùng UID đã chụp lúc bắt đầu phiên sync, KHÔNG đọc lại currentUid
-            // (tránh stamp dữ liệu của A sang B khi đổi tài khoản giữa chừng).
-            val currentUid = ownerUid
 
             // Add cards
             cards.forEach { card ->
@@ -74,14 +79,20 @@ class FirestoreRepository @Inject constructor(
                 batch.set(docRef, tx.copy(userId = currentUid, syncTimestamp = now))
             }
 
-            // Increment profile cardCount if there are new cards
+            // Increment profile cardCount if there are new cards (merge avoids failing when profile doc does not exist yet)
             if (newCardsCount > 0) {
                 val profileRef = firestore.collection("profiles").document(currentUid)
-                batch.update(profileRef, "cardCount", com.google.firebase.firestore.FieldValue.increment(newCardsCount.toLong()))
+                batch.set(
+                    profileRef,
+                    mapOf("uid" to currentUid, "cardCount" to FieldValue.increment(newCardsCount.toLong())),
+                    SetOptions.merge()
+                )
             }
 
             batch.commit().await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -91,8 +102,10 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun syncCard(card: FirestoreCard): Result<String> {
         return try {
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
             val cardWithUser = card.copy(
-                userId = userId,
+                userId = uid,
                 syncTimestamp = System.currentTimeMillis()
             )
             val docRef = if (card.id.isNotEmpty()) {
@@ -102,6 +115,8 @@ class FirestoreRepository @Inject constructor(
             }
             docRef.set(cardWithUser).await()
             Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -109,6 +124,9 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun getCardById(cardId: String): Result<FirestoreCard?> {
         return try {
+            if (userId.isNullOrBlank()) {
+                return Result.failure(IllegalStateException("User not logged in"))
+            }
             val document = cardsCollection.document(cardId).get().await()
             if (document.exists()) {
                 val card = document.toObject(FirestoreCard::class.java)
@@ -116,6 +134,8 @@ class FirestoreRepository @Inject constructor(
             } else {
                 Result.success(null)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -123,13 +143,17 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun getAllCards(): Result<List<FirestoreCard>> {
         return try {
-            val query = userId?.let {
-                cardsCollection.whereEqualTo("userId", it)
-            } ?: cardsCollection
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
 
-            val snapshot = query.get().await()
+            val snapshot = cardsCollection
+                .whereEqualTo("userId", uid)
+                .get()
+                .await()
             val cards = snapshot.documents.mapNotNull { it.toObject(FirestoreCard::class.java) }
             Result.success(cards)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -137,8 +161,13 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun deleteCard(cardId: String): Result<Unit> {
         return try {
+            if (userId.isNullOrBlank()) {
+                return Result.failure(IllegalStateException("User not logged in"))
+            }
             cardsCollection.document(cardId).delete().await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -148,8 +177,10 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun syncWeightEntry(weightEntry: FirestoreWeightEntry): Result<String> {
         return try {
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
             val entryWithUser = weightEntry.copy(
-                userId = userId,
+                userId = uid,
                 syncTimestamp = System.currentTimeMillis()
             )
             val docRef = if (weightEntry.id.isNotEmpty()) {
@@ -159,6 +190,8 @@ class FirestoreRepository @Inject constructor(
             }
             docRef.set(entryWithUser).await()
             Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -166,8 +199,11 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun getWeightEntriesByCardId(cardId: String): Result<List<FirestoreWeightEntry>> {
         return try {
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
             // NOTE: Sort client-side để tránh composite index (whereEqualTo + orderBy).
             val snapshot = weightEntriesCollection
+                .whereEqualTo("userId", uid)
                 .whereEqualTo("cardId", cardId)
                 .get()
                 .await()
@@ -175,6 +211,8 @@ class FirestoreRepository @Inject constructor(
                 .mapNotNull { it.toObject(FirestoreWeightEntry::class.java) }
                 .sortedByDescending { it.timestamp }
             Result.success(entries)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -182,8 +220,13 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun deleteWeightEntry(entryId: String): Result<Unit> {
         return try {
+            if (userId.isNullOrBlank()) {
+                return Result.failure(IllegalStateException("User not logged in"))
+            }
             weightEntriesCollection.document(entryId).delete().await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -191,13 +234,17 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun getAllWeightEntries(): Result<List<FirestoreWeightEntry>> {
         return try {
-            val query = userId?.let {
-                weightEntriesCollection.whereEqualTo("userId", it)
-            } ?: weightEntriesCollection
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
 
-            val snapshot = query.get().await()
+            val snapshot = weightEntriesCollection
+                .whereEqualTo("userId", uid)
+                .get()
+                .await()
             val entries = snapshot.documents.mapNotNull { it.toObject(FirestoreWeightEntry::class.java) }
             Result.success(entries)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -207,8 +254,10 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun syncTransaction(transaction: FirestoreTransaction): Result<String> {
         return try {
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
             val transactionWithUser = transaction.copy(
-                userId = userId,
+                userId = uid,
                 syncTimestamp = System.currentTimeMillis()
             )
             val docRef = if (transaction.id.isNotEmpty()) {
@@ -218,6 +267,8 @@ class FirestoreRepository @Inject constructor(
             }
             docRef.set(transactionWithUser).await()
             Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -225,9 +276,12 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun getTransactionsByCardId(cardId: String): Result<List<FirestoreTransaction>> {
         return try {
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
             // NOTE: Bỏ .orderBy("date") server-side để tránh composite index requirement.
             // Sort client-side — 1 card thường có vài chục transactions, perf không vấn đề.
             val snapshot = transactionsCollection
+                .whereEqualTo("userId", uid)
                 .whereEqualTo("cardId", cardId)
                 .get()
                 .await()
@@ -235,6 +289,8 @@ class FirestoreRepository @Inject constructor(
                 .mapNotNull { it.toObject(FirestoreTransaction::class.java) }
                 .sortedByDescending { it.date }
             Result.success(transactions)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -242,8 +298,13 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun deleteTransaction(transactionId: String): Result<Unit> {
         return try {
+            if (userId.isNullOrBlank()) {
+                return Result.failure(IllegalStateException("User not logged in"))
+            }
             transactionsCollection.document(transactionId).delete().await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -251,13 +312,17 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun getAllTransactions(): Result<List<FirestoreTransaction>> {
         return try {
-            val query = userId?.let {
-                transactionsCollection.whereEqualTo("userId", it)
-            } ?: transactionsCollection
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
 
-            val snapshot = query.get().await()
+            val snapshot = transactionsCollection
+                .whereEqualTo("userId", uid)
+                .get()
+                .await()
             val transactions = snapshot.documents.mapNotNull { it.toObject(FirestoreTransaction::class.java) }
             Result.success(transactions)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -297,16 +362,16 @@ class FirestoreRepository @Inject constructor(
 
     /**
      * Realtime stream transactions thuộc về list cardId của trader.
-     * Firestore `whereIn` tối đa 30 ID/query, nên phải listen theo nhiều chunk.
+     * Chunk 10 ID/query để giữ tổng số lệnh get() trong Firestore Security Rules dưới ngưỡng giới hạn.
      */
     fun observeTransactionsForCards(cardIds: List<String>): Flow<List<FirestoreTransaction>> = callbackFlow {
-        if (cardIds.isEmpty()) {
+        if (cardIds.isEmpty() || userId.isNullOrBlank()) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
 
-        val chunks = cardIds.distinct().chunked(30)
+        val chunks = cardIds.distinct().chunked(10)
         val latestByChunk = MutableList(chunks.size) { emptyList<FirestoreTransaction>() }
         val registrations = mutableListOf<ListenerRegistration>()
 
@@ -333,11 +398,17 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun incrementAiQueryCount(): Result<Unit> {
         return try {
-            val uid = userId ?: return Result.failure(IllegalStateException("User not logged in"))
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
             firestore.collection("profiles").document(uid)
-                .update("aiQueryCount", com.google.firebase.firestore.FieldValue.increment(1))
+                .set(
+                    mapOf("uid" to uid, "aiQueryCount" to FieldValue.increment(1)),
+                    SetOptions.merge()
+                )
                 .await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -345,11 +416,17 @@ class FirestoreRepository @Inject constructor(
 
     suspend fun incrementCardCount(): Result<Unit> {
         return try {
-            val uid = userId ?: return Result.failure(IllegalStateException("User not logged in"))
+            val uid = userId?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("User not logged in"))
             firestore.collection("profiles").document(uid)
-                .update("cardCount", com.google.firebase.firestore.FieldValue.increment(1))
+                .set(
+                    mapOf("uid" to uid, "cardCount" to FieldValue.increment(1)),
+                    SetOptions.merge()
+                )
                 .await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

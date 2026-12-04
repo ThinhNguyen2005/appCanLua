@@ -29,6 +29,17 @@ class ScaleProtocolParserTest {
             Case("52.40", 52.40, null),
             Case("52,40", 52.40, null),
             Case("+000.00kg", 0.0, null),
+            // Channel / device ID prefixes must not be mistaken for weight
+            Case("CH1: 52.40 kg", 52.40, null),
+            Case("ID 2 + 48.50kg", 48.50, null),
+            Case("ST,CH1,+  52.40 kg", 52.40, true),
+            Case("US,ID 2,  12.5 kg", 12.5, false),
+            Case("CH1: 52.40", 52.40, null),
+            Case("ID 2 + 48,50", 48.50, null),
+            Case("CH1: -1.20 kg", null, null),
+            Case("ID 2 - 1.20", null, null),
+            Case("CH1:", null, null),
+            Case("ID 2", null, null),
             // Yaohua reversed frames
             Case("=04.2500", 52.40, null),
             Case("=00.0000", 0.0, null),

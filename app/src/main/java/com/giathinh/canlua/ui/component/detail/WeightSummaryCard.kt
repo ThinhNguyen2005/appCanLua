@@ -57,7 +57,11 @@ fun WeightSummaryCard(
         sampleCount = bagSampleCount,
         sampleTotalWeight = bagSampleTotalWeight
     )
-    val impurityKg = impurityWeight.coerceAtLeast(0.0)
+    val impurityKg = RiceCalculator.calcTotalImpurity(
+        rawAfterBag = (totalWeight - totalBagWeight).coerceAtLeast(0.0),
+        impurityValue = impurityWeight,
+        isPercent = impurityIsPercent
+    )
     val bagRatioText = if (bagMethodIsSampling) {
         val count = bagSampleCount.takeIf { it > 0 } ?: 8
         val kg = formatCompactKg(bagSampleTotalWeight.takeIf { it > 0.0 } ?: 1.0)

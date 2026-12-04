@@ -61,6 +61,8 @@ data class FirestoreCard(
     val bagMethodIsSampling: Boolean = false,
     val bagSampleCount: Int = 0,
     val bagSampleTotalWeight: Double = 0.0,
-    val weightInputMode: String = "SMALL"
+    val weightInputMode: String = "SMALL",
+    val overpaidAmount: Double = 0.0,
+    val revision: Long = 1L
 )
 

@@ -3,7 +3,6 @@ package com.giathinh.canlua.util
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.floor
-import kotlin.math.roundToLong
 
 /**
  * Tính toán phiếu cân "không rơi rớt":
@@ -19,6 +18,7 @@ import kotlin.math.roundToLong
 object RiceSettlement {
 
     private const val UNIT = 100.0 // 1 kg = 100 unit (0.01 kg)
+    private val UNIT_BD = BigDecimal(100)
 
     data class Input(
         val entryWeightsKg: List<Double>,
@@ -120,11 +120,7 @@ object RiceSettlement {
 
         val impV = i.impurityValue.coerceAtLeast(0.0)
         if (i.impurityIsPercent && impV > 100.0) warnings += "Tạp chất > 100%"
-        var totalImp = if (i.impurityIsPercent) {
-            (totalAfterBag * impV / 100.0).roundToLong()
-        } else {
-            toUnits(impV)
-        }
+        var totalImp = computeImpurityUnits(totalAfterBag, impV, i.impurityIsPercent)
         if (totalImp > totalAfterBag) {
             warnings += "Tạp chất ${fmtKg(totalImp)} kg vượt KL sau trừ bì ${fmtKg(totalAfterBag)} kg"
             totalImp = totalAfterBag
@@ -135,22 +131,14 @@ object RiceSettlement {
         // ── 4. Quy ẩm ───────────────────────────────────────────────────────
         val gross = raw.indices.map { afterBag[it] - imp[it] }
         val totalGross = totalAfterBag - totalImp
-
-        val std = i.standardMoisture
-        val m = i.moisturePercent
-        val factor = when {
-            m <= 0.0 -> {
-                if (totalRaw > 0) warnings += "Chưa nhập độ ẩm — không quy đổi, KL giữ nguyên"
-                1.0
-            }
-            m >= 100.0 || std <= 0.0 || std >= 100.0 -> {
-                warnings += "Độ ẩm không hợp lệ ($m%) — không quy đổi"
-                1.0
-            }
-            m < std && !i.addWeightWhenDry -> 1.0
-            else -> (100.0 - m) / (100.0 - std)
-        }
-        val totalNet = (totalGross * factor).roundToLong().coerceAtLeast(0L)
+        val totalNet = computeMoistureAdjustedNet(
+            totalRaw = totalRaw,
+            totalGross = totalGross,
+            std = i.standardMoisture,
+            moisture = i.moisturePercent,
+            addWeightWhenDry = i.addWeightWhenDry,
+            warnings = warnings
+        )
         // Chia KL thực theo tỷ lệ gross từng dòng
         val net = allocate(totalNet, gross.map { it.toDouble() })
 
@@ -185,8 +173,54 @@ object RiceSettlement {
 
     // ── Helpers ─────────────────────────────────────────────────────────────
 
-    /** 1 kg = 10 units (làm tròn gần nhất). */
-    private fun toUnits(kg: Double): Long = (kg * UNIT).roundToLong()
+    /** 1 kg = 100 units (làm tròn HALF_UP tới 0.01 kg). */
+    private fun toUnits(kg: Double): Long {
+        if (!kg.isFinite()) return 0L
+        return BigDecimal.valueOf(kg)
+            .multiply(UNIT_BD)
+            .setScale(0, RoundingMode.HALF_UP)
+            .toLong()
+    }
+
+    private fun computeImpurityUnits(
+        totalAfterBag: Long,
+        impurityValue: Double,
+        isPercent: Boolean
+    ): Long {
+        if (!isPercent) return toUnits(impurityValue)
+        if (!impurityValue.isFinite()) return 0L
+        return BigDecimal(totalAfterBag)
+            .multiply(BigDecimal.valueOf(impurityValue))
+            .divide(UNIT_BD, 0, RoundingMode.HALF_UP)
+            .toLong()
+    }
+
+    private fun computeMoistureAdjustedNet(
+        totalRaw: Long,
+        totalGross: Long,
+        std: Double,
+        moisture: Double,
+        addWeightWhenDry: Boolean,
+        warnings: MutableList<String>
+    ): Long = when {
+        moisture <= 0.0 -> {
+            if (totalRaw > 0) warnings += "Chưa nhập độ ẩm — không quy đổi, KL giữ nguyên"
+            totalGross
+        }
+        moisture >= 100.0 || std <= 0.0 || std >= 100.0 || !moisture.isFinite() || !std.isFinite() -> {
+            warnings += "Độ ẩm không hợp lệ ($moisture%) — không quy đổi"
+            totalGross
+        }
+        moisture < std && !addWeightWhenDry -> totalGross
+        else -> {
+            val num = UNIT_BD.subtract(BigDecimal.valueOf(moisture))
+            val den = UNIT_BD.subtract(BigDecimal.valueOf(std))
+            BigDecimal(totalGross)
+                .multiply(num)
+                .divide(den, 0, RoundingMode.HALF_UP)
+                .toLong()
+        }
+    }.coerceAtLeast(0L)
 
     /**
      * Chia [total] cho n phần theo [weights] sao cho **Σ == total tuyệt đối**

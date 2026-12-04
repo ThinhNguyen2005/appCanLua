@@ -90,8 +90,7 @@ class MarketRepository @Inject constructor(
             result.fold(
                 onSuccess = { prices ->
                     if (prices.isNotEmpty()) {
-                        ricePriceDao.clear()
-                        ricePriceDao.upsertAll(prices)
+                        ricePriceDao.replaceAll(prices)
                         Log.d("MarketRepo", "Updated Room with ${prices.size} prices from Supabase")
                     }
                     lastRefreshTimeMs = now

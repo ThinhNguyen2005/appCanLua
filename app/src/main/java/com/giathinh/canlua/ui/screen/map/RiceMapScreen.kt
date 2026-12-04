@@ -24,7 +24,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,10 +87,7 @@ fun RiceMapScreen(
     viewModel: CardListViewModel = hiltViewModel()
 ) {
     TrackScreenRender("trader_map")
-    val decodedMapsKey = remember { com.giathinh.canlua.util.ApiKeyObfuscator.decode(BuildConfig.MAPS_API_KEY) }
-    if (decodedMapsKey.isBlank() ||
-        decodedMapsKey == "YOUR_GOOGLE_MAPS_API_KEY_HERE"
-    ) {
+    if (!BuildConfig.HAS_MAPS_API_KEY) {
         MapComingSoonPlaceholder()
         return
     }
@@ -175,7 +173,10 @@ fun RiceMapScreen(
     }
 
     var selectedCard by remember { mutableStateOf<Card?>(null) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     val scope = rememberCoroutineScope()
 
     // Trì hoãn khởi tạo Google Maps SDK đến sau khi transition 300ms hoàn tất.
