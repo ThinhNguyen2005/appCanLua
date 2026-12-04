@@ -450,7 +450,7 @@
     <string name="settings_not_signed_in">មិនទាន់ចូលគណនី</string>
     <string name="settings_sign_out">ចេញពីគណនី</string>
     <string name="settings_change_role_title">ប្តូរតួនាទី?</string>
-    <string name="settings_change_role_to_trader">អ្នកនឹងប្តូរទៅចំណុចប្រទាក់ឈ្មួញ ដែលមានមុខងារបង្ហោះតម្លៃ សៀវភៅប្រតិបត្តិការ និងផែនទីប្រភពផ្គត់ផ្គង់។ អ្នកអាចប្តូរត្រឡប់វិញបានគ្រប់ពេល។</string>
+    <string name="settings_change_role_to_trader">អ្នកនឹងប្តូរទៅចំណុចប្រទាក់ឈ្មួញ ដែលមានមុខងារបង្ហោះតម្លៃ សៀវភៅប្រតិបត្តិការ និងផែនទីប្រភពផ្គត់ផ្គង់។</string>
     <string name="settings_change_role_to_farmer">អ្នកនឹងត្រឡប់ទៅចំណុចប្រទាក់កសិករ ដែលមានមុខងារថ្លឹងស្រូវ រដូវកាល និង AI កសិកម្ម។</string>
     <string name="settings_change_role_confirm">ប្តូរតួនាទី</string>
     <string name="settings_empty_time">មិនទាន់មាន</string>
@@ -1028,5 +1028,24 @@
     <string name="weight_input_invalid_weight">ទម្ងន់ការ៉ុងមួយត្រូវធំជាង 0 និងមិនលើស 200 kg</string>
     <string name="card_list_day_summary_yield">ប័ណ្ណ %1$d · %2$s kg</string>
     <string name="card_list_latest_date_prefix">ថ្មីបំផុត (%1$s)</string>
+
+    <!-- Settings Premium Auto-Sync & 1-Time Role Switch -->
+    <string name="settings_auto_sync_subtitle_locked">ធ្វើសមកាលកម្មវិក្កយបត្រថ្លឹងដោយស្វ័យប្រវត្តិទៅពពកពេលមានអ៊ីនធឺណិត (សម្រាប់តែ Premium)</string>
+    <string name="settings_role_free_remaining">ជ្រើសរើសតួនាទី · នៅសល់ %1$d ដងប្តូរដោយឥតគិតថ្លៃ</string>
+    <string name="settings_role_premium_locked">បានប្រើ 1 ដងឥតគិតថ្លៃរួចហើយ · ដំឡើងទៅ Premium ដើម្បីប្តូរគ្មានដែនកំណត់</string>
+    <string name="settings_role_last_free_warning">ចំណាំ៖ គណនីឥតគិតថ្លៃអាចប្តូរតួនាទីបានតែ 1 ដងប៉ុណ្ណោះ។ បន្ទាប់ពីលើកនេះ កាតតួនាទីនឹងតម្រូវឱ្យមាន Premium ដើម្បីប្តូរម្តងទៀត។</string>
+
+    <!-- Create Card Sheet UX Improvements -->
+    <string name="create_card_section_essential">ព័ត៌មានមូលដ្ឋាន</string>
+    <string name="create_card_contact_phone_captured">បានបំពេញលេខទូរសព្ទពីទំនាក់ទំនង៖ %1$s</string>
+    <string name="create_card_price_short_label">តម្លៃឯកតា</string>
+    <string name="create_card_deposit_short_label">ប្រាក់កក់</string>
+    <string name="create_card_unit_price_suffix">រៀល/kg</string>
+    <string name="create_card_unit_currency_suffix">រៀល</string>
+    <string name="create_card_season_custom">ផ្សេងទៀត</string>
+    <string name="create_card_optional_section_title">ព័ត៌មានបន្ថែម</string>
+    <string name="create_card_optional_section_subtitle">លេខទូរសព្ទ, អត្តសញ្ញាណប័ណ្ណ, សំរាម, សំណើម, GPS</string>
+    <string name="create_card_optional_filled_count">បានបំពេញ %1$d មុខ</string>
+    <string name="create_card_cccd_counter">%1$d/12 ខ្ទង់</string>
 
 </resources>

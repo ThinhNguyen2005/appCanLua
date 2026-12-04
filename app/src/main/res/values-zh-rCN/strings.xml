@@ -448,7 +448,7 @@
     <string name="settings_not_signed_in">未登录</string>
     <string name="settings_sign_out">退出登录</string>
     <string name="settings_change_role_title">切换身份？</string>
-    <string name="settings_change_role_to_trader">您将切换至“收购商”界面，可使用发布价格、交易账本、货源供应地图等功能。随时可以切换回原身份。</string>
+    <string name="settings_change_role_to_trader">您将切换至“收购商”界面，可使用发布价格、交易账本、货源供应地图等功能。</string>
     <string name="settings_change_role_to_farmer">您将切换回“农民”界面，可使用称重记账、每季作物统计、AI 农技助手等功能。</string>
     <string name="settings_change_role_confirm">确认切换</string>
     <string name="settings_empty_time">暂无</string>
@@ -1030,5 +1030,24 @@
     <string name="weight_input_invalid_weight">单袋重量必须大于 0 且不超过 200 kg</string>
     <string name="card_list_day_summary_yield">%1$d 张单据 · %2$s kg</string>
     <string name="card_list_latest_date_prefix">最近 (%1$s)</string>
+
+    <!-- Settings Premium Auto-Sync & 1-Time Role Switch -->
+    <string name="settings_auto_sync_subtitle_locked">联网时自动将称重单同步至云端（仅限 Premium）</string>
+    <string name="settings_role_free_remaining">选择应用角色 · 还剩 %1$d 次免费切换</string>
+    <string name="settings_role_premium_locked">已使用 1 次免费切换 · 升级 Premium 即可无限次切换</string>
+    <string name="settings_role_last_free_warning">注意：免费账号仅可切换 1 次角色。本次切换后，角色卡片将标注为 Premium 专属。</string>
+
+    <!-- Create Card Sheet UX Improvements -->
+    <string name="create_card_section_essential">基本信息</string>
+    <string name="create_card_contact_phone_captured">已从通讯录填入电话：%1$s</string>
+    <string name="create_card_price_short_label">单价</string>
+    <string name="create_card_deposit_short_label">定金</string>
+    <string name="create_card_unit_price_suffix">盾/公斤</string>
+    <string name="create_card_unit_currency_suffix">盾</string>
+    <string name="create_card_season_custom">其他</string>
+    <string name="create_card_optional_section_title">补充信息</string>
+    <string name="create_card_optional_section_subtitle">电话、身份证号、杂质、水分、GPS</string>
+    <string name="create_card_optional_filled_count">已填写 %1$d 项</string>
+    <string name="create_card_cccd_counter">%1$d/12 位数字</string>
 
 </resources>

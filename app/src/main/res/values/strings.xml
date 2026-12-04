@@ -96,7 +96,7 @@
     <string name="create_card_counterparty_phone_label">SĐT %1$s</string>
     <string name="create_card_counterparty_phone_placeholder">Tuỳ chọn — VD: 0901 234 567</string>
     <string name="create_card_section_payment">GIÁ &amp; THANH TOÁN</string>
-    <string name="create_card_weight_hint">💡 Các giá trị bên dưới có thể chỉnh sửa sau khi tạo, có thể tuỳ chỉnh cấu hình trước khi tạo bằng icon phía trên bên phải.</string>
+    <string name="create_card_weight_hint">Các thông số này đều có thể chỉnh sửa lại sau khi cân thực tế.</string>
     <string name="create_card_moisture_label">Độ ẩm (%)</string>
     <string name="create_card_moisture_placeholder">VD: 18.5</string>
     <string name="create_card_price_label">Đơn giá (đ/kg)</string>
@@ -509,7 +509,7 @@
     <string name="settings_not_signed_in">Chưa đăng nhập</string>
     <string name="settings_sign_out">Đăng xuất</string>
     <string name="settings_change_role_title">Đổi vai trò?</string>
-    <string name="settings_change_role_to_trader">Bạn sẽ chuyển sang giao diện THƯƠNG LÁI với các chức năng đăng giá, sổ giao dịch, bản đồ nguồn cung. Có thể đổi lại bất cứ lúc nào.</string>
+    <string name="settings_change_role_to_trader">Bạn sẽ chuyển sang giao diện THƯƠNG LÁI với các chức năng đăng giá, sổ giao dịch, bản đồ nguồn cung.</string>
     <string name="settings_change_role_to_farmer">Bạn sẽ quay lại giao diện NÔNG DÂN với các chức năng cân lúa, mùa vụ, AI khuyến nông.</string>
     <string name="settings_change_role_confirm">Đổi vai trò</string>
     <string name="settings_empty_time">Chưa có</string>
@@ -1063,6 +1063,25 @@
     <string name="card_item_status_unpaid">Còn nợ</string>
     <string name="card_item_status_weighing">Đang cân</string>
     <string name="card_item_continue_weigh">Cân tiếp</string>
+
+    <!-- Settings Premium Auto-Sync & 1-Time Role Switch -->
+    <string name="settings_auto_sync_subtitle_locked">Tự động đồng bộ phiếu cân lên đám mây khi có mạng (Dành riêng cho Premium)</string>
+    <string name="settings_role_free_remaining">Chọn vai trò sử dụng · Còn %1$d lần đổi miễn phí</string>
+    <string name="settings_role_premium_locked">Đã dùng hết 1 lần đổi miễn phí · Nâng cấp Premium để đổi không giới hạn</string>
+    <string name="settings_role_last_free_warning">Lưu ý: Tài khoản miễn phí chỉ có 1 lần đổi vai trò duy nhất. Sau lần này, thẻ vai trò sẽ yêu cầu gói Premium để đổi lại.</string>
+
+    <!-- Create Card Sheet UX Improvements -->
+    <string name="create_card_section_essential">THÔNG TIN CƠ BẢN</string>
+    <string name="create_card_contact_phone_captured">Đã điền SĐT từ danh bạ: %1$s</string>
+    <string name="create_card_price_short_label">Đơn giá</string>
+    <string name="create_card_deposit_short_label">Tiền cọc</string>
+    <string name="create_card_unit_price_suffix">đ/kg</string>
+    <string name="create_card_unit_currency_suffix">đ</string>
+    <string name="create_card_season_custom">Khác</string>
+    <string name="create_card_optional_section_title">Thông tin bổ sung</string>
+    <string name="create_card_optional_section_subtitle">SĐT, CCCD, tạp chất, độ ẩm, GPS</string>
+    <string name="create_card_optional_filled_count">Đã điền %1$d mục</string>
+    <string name="create_card_cccd_counter">%1$d/12 chữ số</string>
 
 </resources>
 

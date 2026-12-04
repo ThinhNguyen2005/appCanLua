@@ -208,4 +208,40 @@ class PremiumQuotaLogicTest {
         assertTrue(preview.startsWith("Dòng một về sản lượng.\nDòng hai về giá bán."))
         assertTrue(preview.endsWith("..."))
     }
+
+    // === canEnableAutoSync & evaluateRoleSwitchAccess ===
+
+    @Test
+    fun `canEnableAutoSync requires premium entitlement`() {
+        assertFalse(PremiumQuotaLogic.canEnableAutoSync(isPremium = false))
+        assertTrue(PremiumQuotaLogic.canEnableAutoSync(isPremium = true))
+    }
+
+    @Test
+    fun `evaluateRoleSwitchAccess allows one free switch then locks to premium`() {
+        assertEquals(
+            RoleSwitchAccess.FreeRemaining(1),
+            PremiumQuotaLogic.evaluateRoleSwitchAccess(isPremium = false, usedSwitches = 0)
+        )
+        assertEquals(
+            RoleSwitchAccess.PremiumLocked,
+            PremiumQuotaLogic.evaluateRoleSwitchAccess(isPremium = false, usedSwitches = 1)
+        )
+        assertEquals(
+            RoleSwitchAccess.PremiumLocked,
+            PremiumQuotaLogic.evaluateRoleSwitchAccess(isPremium = false, usedSwitches = 4)
+        )
+        assertEquals(
+            RoleSwitchAccess.Unlimited,
+            PremiumQuotaLogic.evaluateRoleSwitchAccess(isPremium = true, usedSwitches = 10)
+        )
+        assertEquals(
+            RoleSwitchAccess.FreeRemaining(2),
+            PremiumQuotaLogic.evaluateRoleSwitchAccess(
+                isPremium = false,
+                usedSwitches = 1,
+                maxFreeSwitches = 3
+            )
+        )
+    }
 }

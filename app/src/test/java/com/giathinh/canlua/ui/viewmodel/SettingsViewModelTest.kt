@@ -3,6 +3,7 @@ package com.giathinh.canlua.ui.viewmodel
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.lifecycle.viewModelScope
 import com.giathinh.canlua.ads.AdConsentManager
 import com.giathinh.canlua.data.model.AppLanguage
 import com.giathinh.canlua.data.model.AppThemeMode
@@ -11,11 +12,15 @@ import com.giathinh.canlua.repository.AuthManager
 import com.giathinh.canlua.repository.CardRepository
 import com.giathinh.canlua.repository.SettingsRepository
 import com.giathinh.canlua.repository.WeighDefaults
+import com.giathinh.canlua.util.PremiumState
+import com.giathinh.canlua.util.RoleSwitchAccess
+import com.giathinh.canlua.util.RoleSwitchQuotaStore
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -43,18 +48,41 @@ class SettingsViewModelTest {
     private val adConsentManager = mockk<AdConsentManager>(relaxed = true)
     private val privacyRequiredFlow = MutableStateFlow(false)
 
+    private class FakeRoleSwitchQuotaStore : RoleSwitchQuotaStore {
+        private val _usedCount = MutableStateFlow(0)
+        override val usedCount = _usedCount
+        override fun recordRoleSwitch() {
+            _usedCount.value = _usedCount.value + 1
+        }
+    }
+
+    private lateinit var roleSwitchQuotaStore: FakeRoleSwitchQuotaStore
     private lateinit var settingsRepository: SettingsRepository
+    private val createdViewModels = mutableListOf<SettingsViewModel>()
+
+    private fun setPremium(value: Boolean) {
+        val field = PremiumState::class.java.getDeclaredField("_isPremium")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(PremiumState) as MutableStateFlow<Boolean>
+        flow.value = value
+    }
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        setPremium(false)
         every { context.getSharedPreferences("app_settings", Context.MODE_PRIVATE) } returns prefs
         every { adConsentManager.isPrivacyOptionsRequired } returns privacyRequiredFlow
+        roleSwitchQuotaStore = FakeRoleSwitchQuotaStore()
         settingsRepository = SettingsRepository(context)
     }
 
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
+        setPremium(false)
         Dispatchers.resetMain()
     }
 
@@ -62,8 +90,9 @@ class SettingsViewModelTest {
         settingsRepository = settingsRepository,
         cardRepository = cardRepository,
         authManager = authManager,
-        adConsentManager = adConsentManager
-    )
+        adConsentManager = adConsentManager,
+        roleSwitchQuotaStore = roleSwitchQuotaStore
+    ).also { createdViewModels.add(it) }
 
     @Test
     fun `appearance, language, and accessibility settings propagate reactively through StateFlows`() =
@@ -112,6 +141,7 @@ class SettingsViewModelTest {
             bagSampleTotalWeight = 2.5,
             weightInputMode = "LARGE"
         )
+        setPremium(true)
         vm.setAutoSyncEnabled(true)
         vm.setSyncOnlyWifi(false)
         vm.setGuestMode(true)
@@ -123,6 +153,65 @@ class SettingsViewModelTest {
         assertTrue(vm.isGuestMode.value)
         assertEquals(customDefaults, vm.weighDefaults.value)
     }
+
+    @Test
+    fun `free user cannot enable auto sync and effective auto sync turns off when premium lapses`() =
+        runTest(testDispatcher) {
+            val vm = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.isAutoSyncEnabled.collect() }
+            advanceUntilIdle()
+
+            assertFalse(vm.isAutoSyncEnabled.value)
+            vm.setAutoSyncEnabled(true)
+            advanceUntilIdle()
+            assertFalse(vm.isAutoSyncEnabled.value)
+
+            setPremium(true)
+            vm.setAutoSyncEnabled(true)
+            advanceUntilIdle()
+            assertTrue(vm.isAutoSyncEnabled.value)
+
+            setPremium(false)
+            advanceUntilIdle()
+            assertFalse(vm.isAutoSyncEnabled.value)
+        }
+
+    @Test
+    fun `roleSwitchAccess allows exactly one free role switch then locks to premium`() =
+        runTest(testDispatcher) {
+            val vm = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.roleSwitchAccess.collect() }
+            advanceUntilIdle()
+
+            assertEquals(RoleSwitchAccess.FreeRemaining(1), vm.roleSwitchAccess.value)
+
+            vm.recordFreeRoleSwitchIfNeeded()
+            advanceUntilIdle()
+
+            assertEquals(RoleSwitchAccess.PremiumLocked, vm.roleSwitchAccess.value)
+
+            setPremium(true)
+            advanceUntilIdle()
+            assertEquals(RoleSwitchAccess.Unlimited, vm.roleSwitchAccess.value)
+        }
+
+    @Test
+    fun `premium user keeps unlimited role switch access and does not consume free quota`() =
+        runTest(testDispatcher) {
+            setPremium(true)
+            val vm = createViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.roleSwitchAccess.collect() }
+            advanceUntilIdle()
+
+            assertEquals(RoleSwitchAccess.Unlimited, vm.roleSwitchAccess.value)
+
+            vm.recordFreeRoleSwitchIfNeeded()
+            advanceUntilIdle()
+
+            setPremium(false)
+            advanceUntilIdle()
+            assertEquals(RoleSwitchAccess.FreeRemaining(1), vm.roleSwitchAccess.value)
+        }
 
     @Test
     fun `privacy options reflect UMP consent manager and delegate form display`() = runTest(testDispatcher) {

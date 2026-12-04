@@ -13,9 +13,14 @@ import com.giathinh.canlua.repository.CardRepository
 import com.giathinh.canlua.repository.SettingsRepository
 import com.giathinh.canlua.repository.WeighDefaults
 import com.giathinh.canlua.util.BackupManager
+import com.giathinh.canlua.util.PremiumQuotaLogic
+import com.giathinh.canlua.util.PremiumState
+import com.giathinh.canlua.util.RoleSwitchAccess
+import com.giathinh.canlua.util.RoleSwitchQuotaStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -25,7 +30,8 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val cardRepository: CardRepository,
     private val authManager: AuthManager,
-    private val adConsentManager: AdConsentManager
+    private val adConsentManager: AdConsentManager,
+    private val roleSwitchQuotaStore: RoleSwitchQuotaStore
 ) : ViewModel() {
 
     /** Trạng thái "Privacy options" do UMP quyết định — UI chỉ tự ẩn/hiện theo flow này. */
@@ -43,12 +49,31 @@ class SettingsViewModel @Inject constructor(
             initialValue = settingsRepository.isTtsEnabled()
         )
 
-    val isAutoSyncEnabled: StateFlow<Boolean> = settingsRepository.autoSyncEnabled
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = settingsRepository.isAutoSyncEnabled()
+    val isAutoSyncEnabled: StateFlow<Boolean> = combine(
+        settingsRepository.autoSyncEnabled,
+        PremiumState.isPremium
+    ) { autoSync, isPremium ->
+        autoSync && PremiumQuotaLogic.canEnableAutoSync(isPremium)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = settingsRepository.isAutoSyncEnabled() &&
+            PremiumQuotaLogic.canEnableAutoSync(PremiumState.isPremium.value)
+    )
+
+    val roleSwitchAccess: StateFlow<RoleSwitchAccess> = combine(
+        PremiumState.isPremium,
+        roleSwitchQuotaStore.usedCount
+    ) { isPremium, used ->
+        PremiumQuotaLogic.evaluateRoleSwitchAccess(isPremium = isPremium, usedSwitches = used)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = PremiumQuotaLogic.evaluateRoleSwitchAccess(
+            isPremium = PremiumState.isPremium.value,
+            usedSwitches = roleSwitchQuotaStore.usedCount.value
         )
+    )
 
     val isSyncOnlyWifi: StateFlow<Boolean> = settingsRepository.syncOnlyWifi
         .stateIn(
@@ -96,8 +121,15 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setAutoSyncEnabled(enabled: Boolean) {
+        if (enabled && !PremiumQuotaLogic.canEnableAutoSync(PremiumState.isPremium.value)) return
         viewModelScope.launch {
             settingsRepository.setAutoSyncEnabled(enabled)
+        }
+    }
+
+    fun recordFreeRoleSwitchIfNeeded() {
+        if (!PremiumState.isPremium.value) {
+            roleSwitchQuotaStore.recordRoleSwitch()
         }
     }
 
