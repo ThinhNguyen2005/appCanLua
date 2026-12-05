@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.giathinh.canlua.data.model.TraderHistoryItem
 import com.giathinh.canlua.ui.feedback.LocalAppToast
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.viewmodel.ProfileViewModel
 import com.giathinh.canlua.util.HapticUtil
@@ -105,7 +107,7 @@ fun TraderHistoryScreenContent(
                 navigationIcon = {
                     IconButton(onClick = {
                         HapticUtil.tick(context)
-                        navController.popBackStack()
+                        navController.safePopBackStack()
                     }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -128,20 +130,23 @@ fun TraderHistoryScreenContent(
                 .fillMaxSize()
                 .background(AppColors.Surface)
                 .padding(padding)
+                .navigationBarsPadding()
         ) {
             if (history.isEmpty()) {
                 EmptyHistoryFull()
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
                         SummaryHeader(count = history.size)
                     }
                     items(history, key = { "${it.traderName}-${it.traderPhone}" }) { item ->
-                        TraderHistoryRowFull(item)
+                        Box(modifier = Modifier.animateItem()) {
+                            TraderHistoryRowFull(item)
+                        }
                     }
                 }
             }

@@ -2,8 +2,10 @@ package com.giathinh.canlua.ui.screen
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -42,12 +44,14 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -71,6 +75,9 @@ import com.giathinh.canlua.ui.component.cardlist.CardListSummaryCard
 import com.giathinh.canlua.ui.component.cardlist.DeleteCardConfirmDialog
 import com.giathinh.canlua.ui.component.cardlist.PremiumQuotaDialog
 import com.giathinh.canlua.ui.feedback.LocalAppToast
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.navigation.navigateSingleTop
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.theme.AppDimensions
 import com.giathinh.canlua.ui.util.BottomBarVisibility
@@ -173,11 +180,16 @@ fun CardListScreenContent(
 
     val deleteErrorMsg = stringResource(R.string.card_list_delete_error_toast)
     val deleteSuccessTemplate = stringResource(R.string.card_list_delete_success_toast)
-    LaunchedEffect(viewModel, deleteSuccessTemplate, deleteErrorMsg) {
+    val undoTrashLabel = stringResource(R.string.action_undo_trash)
+    LaunchedEffect(viewModel, deleteSuccessTemplate, deleteErrorMsg, undoTrashLabel) {
         viewModel.deleteEvents.collect { event ->
             when (event) {
                 is DeleteCardEvent.Success -> {
-                    appToast.success(deleteSuccessTemplate.format(event.cardName))
+                    appToast.success(
+                        text = deleteSuccessTemplate.format(event.cardName),
+                        actionLabel = undoTrashLabel,
+                        onAction = { navController.navigateSingleTop("deleted_cards") }
+                    )
                 }
                 DeleteCardEvent.Error -> appToast.error(deleteErrorMsg)
             }
@@ -229,10 +241,10 @@ fun CardListScreenContent(
     }
 
     val onCardClick = remember(navController) {
-        { id: Long -> navController.navigate("card_detail/$id") }
+        { id: Long -> navController.navigateSingleTop("card_detail/$id") }
     }
     val onContinueWeigh = remember(navController) {
-        { id: Long -> navController.navigate("weight_input/$id") }
+        { id: Long -> navController.navigateSingleTop("weight_input/$id") }
     }
     val onCardDelete: (Card) -> Unit = remember {
         { card ->
@@ -289,6 +301,26 @@ fun CardListScreenContent(
                             verticalArrangement = Arrangement.spacedBy(AppDimensions.SpacingXs)
                         ) {
                             item(key = KEY_SUMMARY_HEADER) {
+                                val reducedMotion = LocalReducedMotion.current
+                                var hasPlayedEntrance by rememberSaveable { mutableStateOf(false) }
+                                val entryProgress = remember {
+                                    Animatable(if (hasPlayedEntrance || reducedMotion) 1f else 0f)
+                                }
+                                val shiftPx = with(LocalDensity.current) { 8.dp.toPx() }
+                                LaunchedEffect(reducedMotion) {
+                                    if (!hasPlayedEntrance && !reducedMotion) {
+                                        entryProgress.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = tween(
+                                                durationMillis = AppMotion.DURATION_SHORT_MS,
+                                                easing = AppMotion.EasingEmphasizedDecelerate
+                                            )
+                                        )
+                                    } else {
+                                        entryProgress.snapTo(1f)
+                                    }
+                                    hasPlayedEntrance = true
+                                }
                                 CardListSummaryCard(
                                     cardCount = summaryCards.size,
                                     totalKg = summaryTotalKg,
@@ -298,7 +330,12 @@ fun CardListScreenContent(
                                     avgPricePerKg = summaryAvgPricePerKg,
                                     bagCount = summaryBagCount,
                                     titlePrefix = summaryTitlePrefix,
-                                    modifier = Modifier.animateItem()
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .graphicsLayer {
+                                            alpha = entryProgress.value
+                                            translationY = (1f - entryProgress.value) * shiftPx
+                                        }
                                 )
                             }
 
@@ -519,7 +556,7 @@ fun CardListScreenContent(
             freeLimit = PremiumState.FREE_CARDS_PER_DAY,
             onUpgrade = {
                 showPremiumGate = false
-                navController.navigate(ROUTE_PREMIUM)
+                navController.navigateSingleTop(ROUTE_PREMIUM)
             },
             onDismiss = { showPremiumGate = false }
         )

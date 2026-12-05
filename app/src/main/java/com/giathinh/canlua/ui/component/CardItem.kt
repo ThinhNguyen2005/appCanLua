@@ -1,7 +1,9 @@
 package com.giathinh.canlua.ui.component
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,8 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +52,11 @@ import com.giathinh.canlua.util.HapticUtil
 import com.giathinh.canlua.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.ripple
 import com.giathinh.canlua.data.model.Card as CardModel
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.motion.pressScale
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.theme.AppDimensions
 import java.text.NumberFormat
@@ -100,9 +108,22 @@ fun CardItem(
     // Locked → render thẳng Card không qua SwipeToDismissBox để tránh
     // backgroundContent màu đỏ hắt qua các cạnh (gây "shadow leak" 3 góc).
     val cardContent = @Composable {
+        val reducedMotion = LocalReducedMotion.current
+        val interactionSource = remember { MutableInteractionSource() }
+        val targetBg = when {
+            card.isLocked -> AppColors.LockedBg
+            card.isPaid -> AppColors.GreenSurface
+            else -> AppColors.CardBg
+        }
+        val animatedContainerBg by animateColorAsState(
+            targetValue = targetBg,
+            animationSpec = AppMotion.standardTween(AppMotion.DURATION_SHORT_MS, reducedMotion),
+            label = "card_item_bg"
+        )
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .pressScale(interactionSource = interactionSource, pressedScale = 0.985f)
                 .semantics(mergeDescendants = true) {
                     if (!card.isLocked) {
                         customActions = listOf(
@@ -114,7 +135,10 @@ fun CardItem(
                         )
                     }
                 }
-                .clickable {
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple()
+                ) {
                     HapticUtil.tick(context)
                     onClick(card.id)
                 },
@@ -123,9 +147,7 @@ fun CardItem(
                 defaultElevation = 2.dp
             ),
             colors = CardDefaults.cardColors(
-                containerColor = if (card.isLocked) AppColors.LockedBg
-                else if (card.isPaid) AppColors.GreenSurface
-                else AppColors.CardBg
+                containerColor = animatedContainerBg
             )
         ) {
             Column(

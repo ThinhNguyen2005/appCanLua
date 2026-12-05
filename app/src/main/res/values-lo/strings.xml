@@ -1051,4 +1051,25 @@
     <string name="create_card_optional_filled_count">ໃສ່ແລ້ວ %1$d ລາຍການ</string>
     <string name="create_card_cccd_counter">%1$d/12 ຕົວເລກ</string>
 
+    <!-- Motion, Feedback & Polish -->
+    <string name="toast_dismiss_a11y">%1$s. ແຕະສອງເທື່ອເພື່ອປິດການແຈ້ງເຕືອນ.</string>
+    <string name="action_retry">ລອງໃໝ່</string>
+    <string name="action_undo_trash">ກູ້ຄືນ</string>
+    <string name="auth_toggle_password_show">ສະແດງລະຫັດຜ່ານ</string>
+    <string name="auth_toggle_password_hide">ເຊື່ອງລະຫັດຜ່ານ</string>
+    <string name="profile_setup_name_required">ກະລຸນາປ້ອນຊື່ເຕັມ ຫຼື ຊື່ສະແດງ</string>
+    <string name="profile_setup_saving">ກຳລັງບັນທຶກໂປຣໄຟລ໌…</string>
+    <string name="sync_backup_title">ສຳຮອງຂໍ້ມູນຂຶ້ນ Cloud</string>
+    <string name="sync_backup_status_success">ສຳຮອງຖານຂໍ້ມູນຂຶ້ນ Cloud ຢ່າງປອດໄພແລ້ວ.</string>
+    <string name="sync_backup_status_error">ບໍ່ສາມາດສຳຮອງໄດ້: %1$s</string>
+    <string name="sync_backup_status_in_progress">ກຳລັງບີບອັດ ແລະ ອັບໂຫຼດຂໍ້ມູນຂຶ້ນ Cloud…</string>
+    <string name="sync_backup_status_idle">ສ້າງສຳເນົາສຳຮອງຖານຂໍ້ມູນໄວ້ເທິງ Cloud ເພື່ອກໍລະນີປ່ຽນເຄື່ອງ.</string>
+    <string name="sync_backup_last_time">ສຳຮອງຫຼ້າສຸດ: %1$s</string>
+    <string name="sync_backup_btn_action">ສຳຮອງຂຶ້ນ Cloud ດຽວນີ້</string>
+    <string name="feedback_error_send_failed">ບໍ່ສາມາດສົ່ງຄຳຕິຊົມໄດ້. ກວດສອບອິນເຕີເນັດແລ້ວລອງໃໝ່.</string>
+    <string name="premium_billing_unavailable">ການຊຳລະຜ່ານ Google Play ຍັງບໍ່ພ້ອມໃຊ້ງານ. ກະລຸນາລອງໃໝ່ພາຍຫຼັງ.</string>
+    <string name="deleted_cards_restored_toast">ກູ້ຄືນໃບຊັ່ງ %1$s ແລ້ວ</string>
+    <string name="deleted_cards_purged_toast">ລຶບໃບຊັ່ງຖາວອນແລ້ວ</string>
+    <string name="card_detail_pdf_exporting">ກຳລັງສ້າງໄຟລ໌ PDF ໃບຊັ່ງ…</string>
+
 </resources>

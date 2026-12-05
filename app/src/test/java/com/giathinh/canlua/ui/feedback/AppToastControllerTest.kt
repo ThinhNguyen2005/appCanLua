@@ -1,0 +1,60 @@
+package com.giathinh.canlua.ui.feedback
+
+import androidx.compose.runtime.mutableStateOf
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppToastControllerTest {
+
+    @Test
+    fun `show methods populate variant text and optional action`() {
+        val state = mutableStateOf<AppToastMessage?>(null)
+        val controller = AppToastController(state)
+        var actionInvoked = false
+
+        controller.success(
+            text = "Deleted",
+            actionLabel = "Restore",
+            onAction = { actionInvoked = true }
+        )
+
+        val current = state.value
+        assertNotNull(current)
+        assertEquals(AppToastVariant.SUCCESS, current?.variant)
+        assertEquals("Deleted", current?.text)
+        assertEquals("Restore", current?.actionLabel)
+        current?.onAction?.invoke()
+        assertTrue(actionInvoked)
+    }
+
+    @Test
+    fun `newer toast replaces previous message immediately instead of queueing`() {
+        val state = mutableStateOf<AppToastMessage?>(null)
+        val controller = AppToastController(state)
+
+        controller.info("First")
+        val firstId = state.value?.id
+        controller.error("Second")
+
+        val current = state.value
+        assertEquals("Second", current?.text)
+        assertEquals(AppToastVariant.ERROR, current?.variant)
+        assertNull(current?.actionLabel)
+        assertTrue(firstId != current?.id)
+    }
+
+    @Test
+    fun `toastDurationMs gives errors longer visibility and extends when action exists`() {
+        val successMs = toastDurationMs(AppToastVariant.SUCCESS, hasAction = false)
+        val warningMs = toastDurationMs(AppToastVariant.WARNING, hasAction = false)
+        val errorMs = toastDurationMs(AppToastVariant.ERROR, hasAction = false)
+        val actionMs = toastDurationMs(AppToastVariant.SUCCESS, hasAction = true)
+
+        assertTrue(warningMs > successMs)
+        assertTrue(errorMs > warningMs)
+        assertTrue(actionMs >= errorMs)
+    }
+}

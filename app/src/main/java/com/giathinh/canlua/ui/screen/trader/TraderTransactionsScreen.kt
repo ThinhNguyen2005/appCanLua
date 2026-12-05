@@ -1,11 +1,7 @@
 package com.giathinh.canlua.ui.screen.trader
 
 import com.giathinh.canlua.R
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,6 +59,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.giathinh.canlua.ui.component.DefaultSkeleton
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.navigation.navigateSingleTop
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.viewmodel.TraderTransactionItem
 import com.giathinh.canlua.ui.viewmodel.TraderTransactionsUiState
@@ -117,7 +118,7 @@ fun TraderTransactionsScreenContent(
                 navigationIcon = {
                     IconButton(onClick = {
                         HapticUtil.tick(context)
-                        navController.popBackStack()
+                        navController.safePopBackStack()
                     }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -135,23 +136,36 @@ fun TraderTransactionsScreenContent(
         },
         containerColor = AppColors.Surface
     ) { padding ->
+        val reducedMotion = LocalReducedMotion.current
+        val displayMode = when {
+            state.isLoading -> 0
+            state.totalCards == 0 -> 1
+            else -> 2
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .navigationBarsPadding()
         ) {
-            when {
-                state.isLoading -> LoadingState()
-                state.totalCards == 0 -> EmptyTraderTransactions()
-                else -> TransactionContent(
-                    state = state,
-                    filter = filter,
-                    onFilterChange = viewModel::setFilter,
-                    onCardClick = { cardId ->
-                        HapticUtil.tick(context)
-                        navController.navigate("card_detail/$cardId")
-                    }
-                )
+            Crossfade(
+                targetState = displayMode,
+                animationSpec = AppMotion.standardTween(AppMotion.DURATION_MEDIUM_MS, reducedMotion),
+                label = "trader_tx_state"
+            ) { mode ->
+                when (mode) {
+                    0 -> LoadingState()
+                    1 -> EmptyTraderTransactions()
+                    else -> TransactionContent(
+                        state = state,
+                        filter = filter,
+                        onFilterChange = viewModel::setFilter,
+                        onCardClick = { cardId ->
+                            HapticUtil.tick(context)
+                            navController.navigateSingleTop("card_detail/$cardId")
+                        }
+                    )
+                }
             }
         }
     }
@@ -184,11 +198,7 @@ private fun TransactionContent(
             item { FilteredEmptyState() }
         } else {
             items(state.items, key = { it.card.id }) { item ->
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn() + slideInVertically(initialOffsetY = { it / 4 }),
-                    exit = fadeOut() + slideOutVertically()
-                ) {
+                Box(modifier = Modifier.animateItem()) {
                     TransactionRow(
                         item = item,
                         onClick = { onCardClick(item.card.id) }

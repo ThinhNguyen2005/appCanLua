@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.giathinh.canlua.R
 import com.giathinh.canlua.repository.SyncStatus
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 
 /**
@@ -47,9 +48,8 @@ fun SyncStatusPulse(
         else                  -> AppColors.GreenLight to stringResource(R.string.sync_status_ready)
     }
 
-    // Chỉ chạy infiniteRepeatable khi đang sync — tránh tick 60fps khi idle.
-    // Trước đây animation chạy mãi và chỉ if/else giá trị → engine vẫn tick mỗi frame.
-    val isSyncing = status is SyncStatus.Syncing
+    // Chỉ chạy infiniteRepeatable khi đang sync và không bật giảm chuyển động.
+    val isSyncing = status is SyncStatus.Syncing && !LocalReducedMotion.current
     val effectiveScale: Float
     val effectiveAlpha: Float
     if (isSyncing) {

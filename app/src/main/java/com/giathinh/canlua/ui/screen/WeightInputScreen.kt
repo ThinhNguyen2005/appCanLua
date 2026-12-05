@@ -1,5 +1,18 @@
 package com.giathinh.canlua.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,10 +73,16 @@ import androidx.compose.material.icons.outlined.Info
 import com.giathinh.canlua.data.bluetooth.ScaleCaptureMode
 import com.giathinh.canlua.data.bluetooth.ScaleConnectionState
 import com.giathinh.canlua.domain.WeighValidation
+import com.giathinh.canlua.ui.component.ShimmerBox
 import com.giathinh.canlua.ui.component.weight.BluetoothScaleSheet
+import com.giathinh.canlua.ui.component.weight.WeightInputSkeleton
 import com.giathinh.canlua.ui.component.weight.WeightMetricsCard
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.theme.AppDimensions
+import com.giathinh.canlua.ui.util.shake
 import com.giathinh.canlua.ui.viewmodel.WeightInputViewModel
 import com.giathinh.canlua.util.HapticUtil
 import com.giathinh.canlua.util.TrackScreenRender
@@ -233,10 +252,15 @@ fun WeightInputScreenContent(
     //   - TTS engine init bounce qua system binder dù chạy trên Dispatchers.IO
     // 350ms đảm bảo enter animation chạy mượt 60fps trước khi composition heavy
     // work bắt đầu. Gate 150ms cũ chỉ che ~½ animation → vẫn drop frame.
-    var isAnimationFinished by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(350L)
-        isAnimationFinished = true
+    val reducedMotion = LocalReducedMotion.current
+    var isAnimationFinished by remember { mutableStateOf(reducedMotion) }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            isAnimationFinished = true
+        } else if (!isAnimationFinished) {
+            delay(350L)
+            isAnimationFinished = true
+        }
     }
 
     // TTS init đợi đến sau animation — binder transaction tới TextToSpeech service
@@ -247,168 +271,41 @@ fun WeightInputScreenContent(
 
     // === CHECK NULL DỮ LIỆU (Đặt SAU khi các state remember đã được đăng ký) ===
     val card = currentCard
-    if (card == null) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(AppColors.Surface)
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(color = AppColors.GreenPrimary)
-            } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(AppDimensions.SpacingLg)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = AppColors.TextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(AppDimensions.SpacingMd))
-                    Text(
-                        text = stringResource(R.string.weight_input_card_not_found),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = AppColors.TextPrimary,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(AppDimensions.SpacingSm))
-                    Text(
-                        text = stringResource(R.string.weight_input_card_not_found_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AppColors.TextSecondary,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(AppDimensions.SpacingLg))
-                    Button(
-                        onClick = { navController.popBackStack() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AppColors.GreenPrimary,
-                            contentColor = AppColors.OnGreenPrimary
-                        ),
-                        shape = RoundedCornerShape(AppDimensions.CornerRadiusMd),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = AppDimensions.SpacingMd)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.weight_input_back_content),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
-
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Surface(
-                shadowElevation = 3.dp,
-                tonalElevation = 0.dp,
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // === LAYOUT STABILITY (Performance Optimization) ===
-                            // heightIn(min) thay vì height() — khoá chiều cao tối thiểu để hệ thống
-                            // không phải tính lại Measure/Layout pass khi IME (bàn phím ảo) bật/tắt
-                            // hoặc khi nội dung con thay đổi alpha/scale.
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Nút Quay lại
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.weight_input_back_content))
-                        }
-
-                        // Khu vực căn giữa tiêu đề dịch chuyển động
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // 1. Tên thương lái (Mặc định) — fallback về tên nông dân nếu trader trống
-                            val displayName = card.traderName.ifBlank { card.name }
-                            Text(
-                                text = displayName,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.graphicsLayer {
-                                    alpha = (1f - scrollFraction).coerceIn(0f, 1f)
-                                }
-                            )
-
-                            // 2. Chỉ số cân thu gọn (Khi cuộn lên)
-                            val totalWeightStr = remember(liveTotalWeight) {
-                                "%.1f".format(Locale.US, liveTotalWeight).replace(".", ",")
-                            }
-                            Text(
-                                text = stringResource(R.string.weight_input_collapsed_title, totalWeightStr, liveBagCount),
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = AppColors.RemainingHighlight
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.graphicsLayer {
-                                    alpha = scrollFraction.coerceIn(0f, 1f)
-                                }
-                            )
-                        }
-
-                        IconButton(
-                            onClick = {
-                                if (card.isLocked) {
-                                    viewModel.toggleCardLock(card.id)
-                                    HapticUtil.confirm(context)
-                                } else {
-                                    showLockConfirmDialog = true
-                                }
-                            }
-                        ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (card == null) {
+            WeightInputEmptyOrLoadingState(
+                isLoading = isLoading,
+                onBack = { navController.safePopBackStack() }
+            )
+        } else {
+            Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    WeightInputTopBar(
+                        displayName = card.traderName.ifBlank { card.name },
+                        isLocked = card.isLocked,
+                        liveTotalWeight = liveTotalWeight,
+                        liveBagCount = liveBagCount,
+                        scrollFraction = scrollFraction,
+                        scaleConnectionState = weightUiState.scaleConnectionState,
+                        scaleCaptureMode = weightUiState.scaleCaptureMode,
+                        onBack = { navController.safePopBackStack() },
+                        onLockIconClick = {
                             if (card.isLocked) {
-                                Icon(Icons.Default.Lock, stringResource(R.string.weight_input_unlock_content), tint = Color.Red)
+                                viewModel.toggleCardLock(card.id)
+                                HapticUtil.confirm(context)
                             } else {
-                                Icon(
-                                    Icons.Default.LockOpen,
-                                    stringResource(R.string.weight_input_lock_content),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                showLockConfirmDialog = true
                             }
-                        }
-                    }
-
-                    if (!card.isLocked) {
-                        BluetoothScaleToolbar(
-                            connectionState = weightUiState.scaleConnectionState,
-                            captureMode = weightUiState.scaleCaptureMode,
-                            onOpenSheet = {
-                                HapticUtil.tick(context)
-                                showBluetoothSheet = true
-                            },
-                            onCaptureNow = {
-                                viewModel.captureCurrentScaleWeight()
-                            }
-                        )
-                    }
+                        },
+                        onOpenScaleSheet = {
+                            HapticUtil.tick(context)
+                            showBluetoothSheet = true
+                        },
+                        onCaptureScaleNow = { viewModel.captureCurrentScaleWeight() }
+                    )
                 }
-            }
-        }
-    ) { paddingValues ->
+            ) { paddingValues ->
         LazyColumn(
             state = lazyListState,
             modifier = Modifier
@@ -487,7 +384,10 @@ fun WeightInputScreenContent(
                 stableTables.forEachIndexed { pageIndex, stableTable ->
                     item(key = "weight_table_$pageIndex") {
                         val onNeedNextTable = remember { { viewModel.incrementManualTableCount() } }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            modifier = Modifier.animateItem(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             WeightTableCard(
                                 tableIndex = pageIndex + 1,
                                 stableTableData = stableTable,
@@ -505,10 +405,11 @@ fun WeightInputScreenContent(
                 }
             } else {
                 item(key = "weight_table_placeholder") {
-                    Box(
+                    ShimmerBox(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 360.dp)
+                            .height(360.dp),
+                        cornerRadius = 16.dp
                     )
                 }
             }
@@ -524,74 +425,253 @@ fun WeightInputScreenContent(
         }
     }
 
-    if (showLockConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showLockConfirmDialog = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = AppColors.Error,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.weight_input_lock_dialog_title),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.weight_input_lock_dialog_message),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AppColors.TextPrimary
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+            if (showLockConfirmDialog) {
+                WeightInputLockConfirmDialog(
+                    onConfirm = {
                         viewModel.toggleCardLock(card.id)
                         HapticUtil.confirm(context)
                         showLockConfirmDialog = false
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = AppColors.Error),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(stringResource(R.string.weight_input_lock_confirm), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showLockConfirmDialog = false },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(stringResource(R.string.action_cancel), color = AppColors.TextSecondary)
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = AppColors.Surface
-        )
-    }
+                    onDismiss = { showLockConfirmDialog = false }
+                )
+            }
 
-    if (showBluetoothSheet) {
-        BluetoothScaleSheet(
-            connectionState = weightUiState.scaleConnectionState,
-            captureMode = weightUiState.scaleCaptureMode,
-            pairedDevices = weightUiState.pairedScaleDevices,
-            hasBluetoothPermission = weightUiState.hasBluetoothPermission,
-            isBluetoothEnabled = weightUiState.isBluetoothEnabled,
-            onRefreshDevices = { viewModel.refreshScaleStatus() },
-            onSelectCaptureMode = { mode -> viewModel.setScaleCaptureMode(mode) },
-            onConnectDevice = { device -> viewModel.connectToScale(device) },
-            onConnectMockScale = { mockName -> viewModel.connectMockScale(mockName) },
-            onDisconnect = { viewModel.disconnectScale() },
-            onCaptureNow = { viewModel.captureCurrentScaleWeight() },
-            onDismiss = { showBluetoothSheet = false }
-        )
+            if (showBluetoothSheet) {
+                BluetoothScaleSheet(
+                    connectionState = weightUiState.scaleConnectionState,
+                    captureMode = weightUiState.scaleCaptureMode,
+                    pairedDevices = weightUiState.pairedScaleDevices,
+                    hasBluetoothPermission = weightUiState.hasBluetoothPermission,
+                    isBluetoothEnabled = weightUiState.isBluetoothEnabled,
+                    onRefreshDevices = { viewModel.refreshScaleStatus() },
+                    onSelectCaptureMode = { mode -> viewModel.setScaleCaptureMode(mode) },
+                    onConnectDevice = { device -> viewModel.connectToScale(device) },
+                    onConnectMockScale = { mockName -> viewModel.connectMockScale(mockName) },
+                    onDisconnect = { viewModel.disconnectScale() },
+                    onCaptureNow = { viewModel.captureCurrentScaleWeight() },
+                    onDismiss = { showBluetoothSheet = false }
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun WeightInputEmptyOrLoadingState(
+    isLoading: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AppColors.Surface)
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isLoading) {
+            WeightInputSkeleton(modifier = Modifier.fillMaxSize())
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(AppDimensions.SpacingLg)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                    tint = AppColors.TextSecondary
+                )
+                Spacer(modifier = Modifier.height(AppDimensions.SpacingMd))
+                Text(
+                    text = stringResource(R.string.weight_input_card_not_found),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = AppColors.TextPrimary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(AppDimensions.SpacingSm))
+                Text(
+                    text = stringResource(R.string.weight_input_card_not_found_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AppColors.TextSecondary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(AppDimensions.SpacingLg))
+                Button(
+                    onClick = onBack,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.GreenPrimary,
+                        contentColor = AppColors.OnGreenPrimary
+                    ),
+                    shape = RoundedCornerShape(AppDimensions.CornerRadiusMd),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(horizontal = AppDimensions.SpacingMd)
+                ) {
+                    Text(
+                        text = stringResource(R.string.weight_input_back_content),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeightInputTopBar(
+    displayName: String,
+    isLocked: Boolean,
+    liveTotalWeight: Double,
+    liveBagCount: Int,
+    scrollFraction: Float,
+    scaleConnectionState: ScaleConnectionState,
+    scaleCaptureMode: ScaleCaptureMode,
+    onBack: () -> Unit,
+    onLockIconClick: () -> Unit,
+    onOpenScaleSheet: () -> Unit,
+    onCaptureScaleNow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shadowElevation = 3.dp,
+        tonalElevation = 0.dp,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        stringResource(R.string.weight_input_back_content)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = (1f - scrollFraction).coerceIn(0f, 1f)
+                        }
+                    )
+
+                    val totalWeightStr = remember(liveTotalWeight) {
+                        "%.1f".format(Locale.US, liveTotalWeight).replace(".", ",")
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.weight_input_collapsed_title,
+                            totalWeightStr,
+                            liveBagCount
+                        ),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            color = AppColors.RemainingHighlight
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = scrollFraction.coerceIn(0f, 1f)
+                        }
+                    )
+                }
+
+                IconButton(onClick = onLockIconClick) {
+                    if (isLocked) {
+                        Icon(
+                            Icons.Default.Lock,
+                            stringResource(R.string.weight_input_unlock_content),
+                            tint = Color.Red
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.LockOpen,
+                            stringResource(R.string.weight_input_lock_content),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (!isLocked) {
+                BluetoothScaleToolbar(
+                    connectionState = scaleConnectionState,
+                    captureMode = scaleCaptureMode,
+                    onOpenSheet = onOpenScaleSheet,
+                    onCaptureNow = onCaptureScaleNow
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeightInputLockConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AlertDialog(
+        modifier = modifier,
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = AppColors.Error,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.weight_input_lock_dialog_title),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.weight_input_lock_dialog_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = AppColors.TextPrimary
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = AppColors.Error),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(stringResource(R.string.weight_input_lock_confirm), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(stringResource(R.string.action_cancel), color = AppColors.TextSecondary)
+            }
+        },
+        shape = RoundedCornerShape(20.dp),
+        containerColor = AppColors.Surface
+    )
 }
 
 @Composable
@@ -602,30 +682,31 @@ private fun BluetoothScaleToolbar(
     onCaptureNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dotColor: Color
-    val containerColor: Color
+    val reducedMotion = LocalReducedMotion.current
+    val targetDotColor: Color
+    val targetContainerColor: Color
     val statusIcon: androidx.compose.ui.graphics.vector.ImageVector
     val statusText: String
 
     when (connectionState) {
         ScaleConnectionState.Disconnected -> {
-            dotColor = AppColors.TextHint
-            containerColor = AppColors.SurfaceContainer
+            targetDotColor = AppColors.TextHint
+            targetContainerColor = AppColors.SurfaceContainer
             statusIcon = Icons.Default.Bluetooth
             statusText = stringResource(R.string.scale_status_disconnected)
         }
 
         is ScaleConnectionState.Connecting -> {
-            dotColor = AppColors.Warning
-            containerColor = AppColors.Warning.copy(alpha = 0.12f)
+            targetDotColor = AppColors.Warning
+            targetContainerColor = AppColors.Warning.copy(alpha = 0.12f)
             statusIcon = Icons.Default.Bluetooth
             statusText = stringResource(R.string.scale_status_connecting, connectionState.deviceName)
         }
 
         is ScaleConnectionState.Connected -> {
             val weightText = "%.1f".format(Locale.US, connectionState.liveWeightKg).replace('.', ',')
-            dotColor = if (connectionState.isWaitingForZero) AppColors.Warning else AppColors.GreenPrimary
-            containerColor = AppColors.GreenSurface
+            targetDotColor = if (connectionState.isWaitingForZero) AppColors.Warning else AppColors.GreenPrimary
+            targetContainerColor = AppColors.GreenSurface
             statusIcon = Icons.Default.BluetoothConnected
             statusText = when {
                 connectionState.isWaitingForZero -> stringResource(R.string.scale_status_waiting_zero)
@@ -635,11 +716,35 @@ private fun BluetoothScaleToolbar(
         }
 
         is ScaleConnectionState.Error -> {
-            dotColor = AppColors.Error
-            containerColor = AppColors.Error.copy(alpha = 0.1f)
+            targetDotColor = AppColors.Error
+            targetContainerColor = AppColors.Error.copy(alpha = 0.1f)
             statusIcon = Icons.Default.BluetoothDisabled
             statusText = stringResource(R.string.scale_status_error_short)
         }
+    }
+
+    val dotColor by animateColorAsState(
+        targetValue = targetDotColor,
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_SHORT_MS, reducedMotion),
+        label = "scale_dot_color"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = targetContainerColor,
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_SHORT_MS, reducedMotion),
+        label = "scale_container_color"
+    )
+    val dotAlpha = if (connectionState is ScaleConnectionState.Connecting && !reducedMotion) {
+        rememberInfiniteTransition(label = "scale_connecting").animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 700),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "scale_dot_alpha"
+        ).value
+    } else {
+        1f
     }
 
     val chipDescription = stringResource(R.string.scale_accessibility_chip, statusText)
@@ -650,6 +755,10 @@ private fun BluetoothScaleToolbar(
                 WeighValidation.isValidWeight(it.liveWeightKg)
         }
         ?.liveWeightKg
+    var lastValidCaptureWeight by remember { mutableDoubleStateOf(0.0) }
+    if (quickCaptureWeightKg != null) {
+        lastValidCaptureWeight = quickCaptureWeightKg
+    }
 
     Row(
         modifier = modifier
@@ -679,7 +788,7 @@ private fun BluetoothScaleToolbar(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(dotColor)
+                        .background(dotColor.copy(alpha = dotAlpha))
                 )
                 Icon(
                     imageVector = statusIcon,
@@ -701,8 +810,26 @@ private fun BluetoothScaleToolbar(
             }
         }
 
-        if (quickCaptureWeightKg != null) {
-            val weightText = "%.1f".format(Locale.US, quickCaptureWeightKg).replace('.', ',')
+        AnimatedVisibility(
+            visible = quickCaptureWeightKg != null,
+            enter = if (reducedMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(AppMotion.DURATION_SHORT_MS)) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = tween(AppMotion.DURATION_SHORT_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+                )
+            },
+            exit = if (reducedMotion) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(AppMotion.DURATION_MICRO_MS)) + scaleOut(
+                    targetScale = 0.92f,
+                    animationSpec = tween(AppMotion.DURATION_MICRO_MS)
+                )
+            }
+        ) {
+            val weightText = "%.1f".format(Locale.US, lastValidCaptureWeight).replace('.', ',')
             Button(
                 onClick = onCaptureNow,
                 colors = ButtonDefaults.buttonColors(
@@ -862,6 +989,7 @@ private fun GridCell(
     val textFieldState = rememberTextFieldState(initialText = displayValue)
     var lastTypedLength by remember { mutableIntStateOf(0) }
     var isFocused by remember { mutableStateOf(false) }
+    var cellErrorShake by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val appToast = com.giathinh.canlua.ui.feedback.LocalAppToast.current
     val latestOnValueEntered by rememberUpdatedState(onValueEntered)
@@ -900,6 +1028,8 @@ private fun GridCell(
                             withFrameNanos { }
                             latestOnNextFocus()
                         } else if (parsed > 0) {
+                            cellErrorShake++
+                            HapticUtil.error(context)
                             appToast.warning(context.getString(R.string.weight_input_invalid_weight))
                         }
                     }
@@ -917,18 +1047,28 @@ private fun GridCell(
     //  - Empty: nền trắng (CardBg) + viền xám đậm DividerStrong → cell rõ ranh giới
     //  - Filled: nền GreenSurface + viền GreenPrimary 1.5dp
     //  - Focused: viền GreenPrimary 2dp (dày hơn để nhận biết ô đang gõ)
-    val borderColor = when {
-        isFocused -> AppColors.GreenPrimary
-        value != null -> AppColors.GreenPrimary
-        else -> AppColors.DividerStrong
-    }
+    val reducedMotion = LocalReducedMotion.current
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isFocused -> AppColors.GreenPrimary
+            value != null -> AppColors.GreenPrimary
+            else -> AppColors.DividerStrong
+        },
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_MICRO_MS, reducedMotion),
+        label = "cell_border"
+    )
     val borderWidth = if (isFocused) 2.dp else 1.5.dp
-    val cellBg = if (value != null) AppColors.GreenSurface else AppColors.CardBg
+    val cellBg by animateColorAsState(
+        targetValue = if (value != null) AppColors.GreenSurface else AppColors.CardBg,
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_MICRO_MS, reducedMotion),
+        label = "cell_bg"
+    )
 
     Box(
         modifier = modifier
             .heightIn(min = 60.dp)
             .padding(vertical = 4.dp)
+            .shake(cellErrorShake, amplitudeDp = 6.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(cellBg)
             .border(borderWidth, borderColor, RoundedCornerShape(8.dp))

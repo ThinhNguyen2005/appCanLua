@@ -53,6 +53,10 @@ import com.giathinh.canlua.data.model.AppThemeMode
 import com.giathinh.canlua.data.model.FontScale
 import com.giathinh.canlua.data.model.Profile
 import com.giathinh.canlua.ui.feedback.LocalAppToast
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.navigation.navigateSingleTop
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.screen.profile.PersonalInfoCard
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.viewmodel.AuthViewModel
@@ -186,7 +190,7 @@ fun SettingsScreen(
                 navigationIcon = {
                     IconButton(onClick = {
                         HapticUtil.tick(context)
-                        navController.popBackStack()
+                        navController.safePopBackStack()
                     }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -267,7 +271,7 @@ fun SettingsScreen(
                         profile = profile,
                         roleSwitchAccess = roleSwitchAccess,
                         onRoleChange = { pendingRole = it },
-                        onRequirePremium = { navController.navigate("premium") },
+                        onRequirePremium = { navController.navigateSingleTop("premium") },
                         isGuest = false
                     )
 
@@ -289,7 +293,7 @@ fun SettingsScreen(
                             },
                             onClick = {
                                 HapticUtil.tick(context)
-                                navController.navigate("trader_history")
+                                navController.navigateSingleTop("trader_history")
                             }
                         )
                     }
@@ -394,7 +398,7 @@ fun SettingsScreen(
                     locked = !isPremium,
                     onLockedClick = {
                         HapticUtil.tick(context)
-                        navController.navigate("premium")
+                        navController.navigateSingleTop("premium")
                     }
                 )
 
@@ -432,7 +436,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_deleted_cards_subtitle),
                     onClick = {
                         HapticUtil.tick(context)
-                        navController.navigate("deleted_cards")
+                        navController.navigateSingleTop("deleted_cards")
                     }
                 )
 
@@ -458,7 +462,7 @@ fun SettingsScreen(
                         if (isPremium) {
                             exportLauncher.launch("CanLua_SaoLuu_${System.currentTimeMillis() / 1000}.json")
                         } else {
-                            navController.navigate("premium")
+                            navController.navigateSingleTop("premium")
                         }
                     }
                 )
@@ -639,7 +643,7 @@ fun SettingsScreen(
             onConfirm = { newRole ->
                 pendingRole = null
                 if (roleSwitchAccess is RoleSwitchAccess.PremiumLocked) {
-                    navController.navigate("premium")
+                    navController.navigateSingleTop("premium")
                 } else {
                     val current = profile
                     if (current != null && !isSavingRole) {
@@ -1188,14 +1192,21 @@ private fun ExpandableRowContent(
     selectedValue: String,
     optionsContent: @Composable () -> Unit
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+            .then(
+                if (reducedMotion) {
+                    Modifier
+                } else {
+                    Modifier.animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                }
             )
     ) {
         Surface(
@@ -1241,7 +1252,7 @@ private fun ExpandableRowContent(
                 }
                 val rotation by animateFloatAsState(
                     targetValue = if (isExpanded) 180f else 0f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                    animationSpec = AppMotion.interactiveSpring(reducedMotion),
                     label = "chevronRotation"
                 )
                 Icon(

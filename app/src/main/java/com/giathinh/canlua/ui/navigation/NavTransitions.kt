@@ -3,55 +3,59 @@ package com.giathinh.canlua.ui.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
+import com.giathinh.canlua.ui.motion.AppMotion
 
-/**
- * Horizontal slide transitions cho NavHost.
- *
- * v6 (2026-05-26): Tab-aware direction ở CẢ 4 slot.
- *
- * Lý do: Navigation Compose với `popUpTo(start, saveState=true) + restoreState=true`
- * khi quay lại tab cũ → framework dùng popEnter/popExit, không phải enter/exit.
- * v5 chỉ smart trong enter/exit nên Cá nhân → Thị trường (Market đã visit trước đó)
- * vẫn ngược hướng. Fix bằng cách áp dụng smart direction cho cả 4 hook.
- *
- * Logic:
- *  - tab→tab switch (cả 2 route đều trong TAB_ORDER): hướng = sign(toIdx - fromIdx)
- *  - non-tab navigation (sub-screen push): enter/exit dùng forward, popEnter/popExit dùng backward
- *
- * Duration 300ms với FastOutSlowInEasing — M3 motion standard.
- */
-private const val NAV_DURATION_MS = 300
+private const val TAB_FADE_IN_MS = 220
+private const val TAB_FADE_OUT_MS = 140
+private const val TAB_NUDGE_DIVISOR = 14
 
-private val OFFSET_TWEEN = tween<IntOffset>(
-    durationMillis = NAV_DURATION_MS,
-    easing = FastOutSlowInEasing
-)
+private const val DRILL_SLIDE_DIVISOR = 4
+private const val DRILL_PARALLAX_DIVISOR = 12
+private const val DRILL_EXIT_SCALE = 0.97f
+private const val DRILL_POP_EXIT_SCALE = 0.94f
 
-/**
- * Thứ tự tab — index càng cao càng "ở bên phải" trong bottom bar.
- * Bao gồm cả farmer (ACCOUNT) và trader (TRADER_MAP, TRADER_PROFILE).
- * User không switch chéo giữa farmer-only ↔ trader-only tab nên không xung đột.
- */
+private const val UTILITY_DURATION_MS = 250
+private const val UTILITY_SLIDE_DIVISOR = 10
+
+private val UTILITY_ROUTES = setOf("premium", "feedback")
+
 private val TAB_ORDER: List<String> = listOf(
-    BottomNavItem.SCALE.route,           // 0
-    BottomNavItem.MARKET.route,          // 1
-    BottomNavItem.AI_CHAT.route,         // 2
-    BottomNavItem.TRADER_MAP.route,      // 3 (trader only)
-    BottomNavItem.ACCOUNT.route,         // 4 (farmer profile)
-    BottomNavItem.TRADER_PROFILE.route   // 5 (trader profile)
+    BottomNavItem.SCALE.route,
+    BottomNavItem.MARKET.route,
+    BottomNavItem.AI_CHAT.route,
+    BottomNavItem.TRADER_MAP.route,
+    BottomNavItem.ACCOUNT.route,
+    BottomNavItem.TRADER_PROFILE.route
 )
 
-/**
- * +1 nếu target nằm BÊN PHẢI source trong bottom bar (forward swipe).
- * -1 nếu BÊN TRÁI (backward swipe).
- *  0 nếu không phải tab→tab switch (1 trong 2 route là sub-screen).
- */
+private enum class NavTransitionCategory {
+    TAB_SWITCH,
+    UTILITY_VERTICAL,
+    DRILL_DOWN
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.classifyTransition(): NavTransitionCategory {
+    val fromRoute = initialState.destination.route
+    val toRoute = targetState.destination.route
+    val bothTabs = TAB_ORDER.contains(fromRoute) && TAB_ORDER.contains(toRoute)
+    return when {
+        bothTabs -> NavTransitionCategory.TAB_SWITCH
+        fromRoute in UTILITY_ROUTES || toRoute in UTILITY_ROUTES -> NavTransitionCategory.UTILITY_VERTICAL
+        else -> NavTransitionCategory.DRILL_DOWN
+    }
+}
+
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabDirection(): Int {
     val fromIdx = TAB_ORDER.indexOf(initialState.destination.route)
     val toIdx = TAB_ORDER.indexOf(targetState.destination.route)
@@ -63,47 +67,153 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabDirection(): In
     }
 }
 
-/** Slide-in helper. `forward=true` → vào từ PHẢI; false → vào từ TRÁI. */
-private fun buildEnter(forward: Boolean): EnterTransition = slideInHorizontally(
-    initialOffsetX = { if (forward) it else -it },
-    animationSpec = OFFSET_TWEEN
-)
-
-/** Slide-out helper. `forward=true` → ra qua TRÁI; false → ra qua PHẢI. */
-private fun buildExit(forward: Boolean): ExitTransition = slideOutHorizontally(
-    targetOffsetX = { if (forward) -it else it },
-    animationSpec = OFFSET_TWEEN
-)
-
-/**
- * Forward push (navigate sub-screen). Sub-screen: → (slide from right).
- * Nếu tab→tab: dùng hướng theo TAB_ORDER.
- */
-val FadeScaleEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    val dir = tabDirection()
-    val forward = if (dir != 0) dir > 0 else true
-    buildEnter(forward)
+private fun tabEnter(dir: Int): EnterTransition {
+    val sign = if (dir >= 0) 1 else -1
+    return fadeIn(
+        animationSpec = tween(TAB_FADE_IN_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    ) + slideInHorizontally(
+        initialOffsetX = { width -> sign * (width / TAB_NUDGE_DIVISOR) },
+        animationSpec = tween<IntOffset>(TAB_FADE_IN_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    )
 }
 
-val FadeScaleExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    val dir = tabDirection()
-    val forward = if (dir != 0) dir > 0 else true
-    buildExit(forward)
+private fun tabExit(dir: Int): ExitTransition {
+    val sign = if (dir >= 0) -1 else 1
+    return fadeOut(
+        animationSpec = tween(TAB_FADE_OUT_MS, easing = AppMotion.EasingStandard)
+    ) + slideOutHorizontally(
+        targetOffsetX = { width -> sign * (width / TAB_NUDGE_DIVISOR) },
+        animationSpec = tween<IntOffset>(TAB_FADE_OUT_MS, easing = AppMotion.EasingStandard)
+    )
 }
 
-/**
- * Pop back (popBackStack hoặc restoreState từ saved tab).
- * Sub-screen pop: ← (slide from left).
- * Nếu tab→tab: dùng hướng theo TAB_ORDER (không phụ thuộc framework gọi pop hay push).
- */
-val FadeScalePopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    val dir = tabDirection()
-    val forward = if (dir != 0) dir > 0 else false
-    buildEnter(forward)
+private fun drillEnterForward(): EnterTransition =
+    fadeIn(
+        animationSpec = tween(AppMotion.DURATION_SCREEN_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    ) + slideInHorizontally(
+        initialOffsetX = { width -> width / DRILL_SLIDE_DIVISOR },
+        animationSpec = tween<IntOffset>(AppMotion.DURATION_SCREEN_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    )
+
+private fun drillExitForward(): ExitTransition =
+    fadeOut(
+        animationSpec = tween(AppMotion.DURATION_SHORT_MS, easing = AppMotion.EasingStandard)
+    ) + slideOutHorizontally(
+        targetOffsetX = { width -> -(width / DRILL_PARALLAX_DIVISOR) },
+        animationSpec = tween<IntOffset>(AppMotion.DURATION_SCREEN_MS, easing = AppMotion.EasingStandard)
+    ) + scaleOut(
+        targetScale = DRILL_EXIT_SCALE,
+        animationSpec = tween(AppMotion.DURATION_SCREEN_MS, easing = AppMotion.EasingStandard)
+    )
+
+private fun drillPopEnter(): EnterTransition =
+    fadeIn(
+        animationSpec = tween(AppMotion.DURATION_MEDIUM_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    ) + slideInHorizontally(
+        initialOffsetX = { width -> -(width / DRILL_PARALLAX_DIVISOR) },
+        animationSpec = tween<IntOffset>(AppMotion.DURATION_SCREEN_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    ) + scaleIn(
+        initialScale = DRILL_EXIT_SCALE,
+        animationSpec = tween(AppMotion.DURATION_SCREEN_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    )
+
+private fun drillPopExit(): ExitTransition =
+    fadeOut(
+        animationSpec = tween(AppMotion.DURATION_MEDIUM_MS, easing = AppMotion.EasingEmphasizedAccelerate)
+    ) + slideOutHorizontally(
+        targetOffsetX = { width -> width / DRILL_SLIDE_DIVISOR },
+        animationSpec = tween<IntOffset>(AppMotion.DURATION_MEDIUM_MS, easing = AppMotion.EasingEmphasizedAccelerate)
+    ) + scaleOut(
+        targetScale = DRILL_POP_EXIT_SCALE,
+        animationSpec = tween(AppMotion.DURATION_MEDIUM_MS, easing = AppMotion.EasingEmphasizedAccelerate)
+    )
+
+private fun utilityEnterForward(): EnterTransition =
+    fadeIn(
+        animationSpec = tween(UTILITY_DURATION_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    ) + slideInVertically(
+        initialOffsetY = { height -> height / UTILITY_SLIDE_DIVISOR },
+        animationSpec = tween<IntOffset>(UTILITY_DURATION_MS, easing = AppMotion.EasingEmphasizedDecelerate)
+    )
+
+private fun utilityExitForward(): ExitTransition =
+    fadeOut(animationSpec = tween(AppMotion.DURATION_SHORT_MS, easing = AppMotion.EasingStandard))
+
+private fun utilityPopEnter(): EnterTransition =
+    fadeIn(animationSpec = tween(AppMotion.DURATION_MEDIUM_MS, easing = AppMotion.EasingEmphasizedDecelerate))
+
+private fun utilityPopExit(): ExitTransition =
+    fadeOut(
+        animationSpec = tween(AppMotion.DURATION_SHORT_MS, easing = AppMotion.EasingEmphasizedAccelerate)
+    ) + slideOutVertically(
+        targetOffsetY = { height -> height / UTILITY_SLIDE_DIVISOR },
+        animationSpec = tween<IntOffset>(AppMotion.DURATION_SHORT_MS, easing = AppMotion.EasingEmphasizedAccelerate)
+    )
+
+fun appEnterTransition(
+    reducedMotion: Boolean
+): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (reducedMotion) {
+        EnterTransition.None
+    } else {
+        when (classifyTransition()) {
+            NavTransitionCategory.TAB_SWITCH -> tabEnter(tabDirection())
+            NavTransitionCategory.UTILITY_VERTICAL -> utilityEnterForward()
+            NavTransitionCategory.DRILL_DOWN -> drillEnterForward()
+        }
+    }
 }
 
-val FadeScalePopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    val dir = tabDirection()
-    val forward = if (dir != 0) dir > 0 else false
-    buildExit(forward)
+fun appExitTransition(
+    reducedMotion: Boolean
+): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (reducedMotion) {
+        ExitTransition.None
+    } else {
+        when (classifyTransition()) {
+            NavTransitionCategory.TAB_SWITCH -> tabExit(tabDirection())
+            NavTransitionCategory.UTILITY_VERTICAL -> utilityExitForward()
+            NavTransitionCategory.DRILL_DOWN -> drillExitForward()
+        }
+    }
 }
+
+fun appPopEnterTransition(
+    reducedMotion: Boolean
+): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (reducedMotion) {
+        EnterTransition.None
+    } else {
+        when (classifyTransition()) {
+            NavTransitionCategory.TAB_SWITCH -> tabEnter(tabDirection())
+            NavTransitionCategory.UTILITY_VERTICAL -> utilityPopEnter()
+            NavTransitionCategory.DRILL_DOWN -> drillPopEnter()
+        }
+    }
+}
+
+fun appPopExitTransition(
+    reducedMotion: Boolean
+): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (reducedMotion) {
+        ExitTransition.None
+    } else {
+        when (classifyTransition()) {
+            NavTransitionCategory.TAB_SWITCH -> tabExit(tabDirection())
+            NavTransitionCategory.UTILITY_VERTICAL -> utilityPopExit()
+            NavTransitionCategory.DRILL_DOWN -> drillPopExit()
+        }
+    }
+}
+
+val FadeScaleEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition =
+    appEnterTransition(reducedMotion = false)
+
+val FadeScaleExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition =
+    appExitTransition(reducedMotion = false)
+
+val FadeScalePopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition =
+    appPopEnterTransition(reducedMotion = false)
+
+val FadeScalePopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition =
+    appPopExitTransition(reducedMotion = false)

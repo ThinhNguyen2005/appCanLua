@@ -253,7 +253,12 @@ fun MarketScreenContent(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = bottomFabPadding)
+            )
+        },
         floatingActionButton = {
             if (isTrader && pagerState.currentPage == 1) {
                 val context = LocalContext.current

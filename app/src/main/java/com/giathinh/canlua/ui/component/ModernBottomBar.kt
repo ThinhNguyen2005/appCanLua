@@ -49,6 +49,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.util.HapticUtil
 
@@ -111,19 +113,24 @@ fun ModernBottomBar(
                 val tabWidthPx = constraints.maxWidth.toFloat() / tabCount
                 val tabWidth = with(density) { tabWidthPx.toDp() }
 
+                val reducedMotion = LocalReducedMotion.current
                 val indicatorOffset = remember {
                     Animatable(selectedIndex * tabWidthPx)
                 }
 
-                LaunchedEffect(selectedIndex, tabWidthPx) {
+                LaunchedEffect(selectedIndex, tabWidthPx, reducedMotion) {
                     val targetOffset = selectedIndex * tabWidthPx
-                    indicatorOffset.animateTo(
-                        targetValue = targetOffset,
-                        animationSpec = spring(
-                            dampingRatio = 0.82f,
-                            stiffness = 380f
+                    if (reducedMotion) {
+                        indicatorOffset.snapTo(targetOffset)
+                    } else {
+                        indicatorOffset.animateTo(
+                            targetValue = targetOffset,
+                            animationSpec = spring(
+                                dampingRatio = 0.85f,
+                                stiffness = 380f
+                            )
                         )
-                    )
+                    }
                 }
 
                 // Con trượt động (Sliding Indicator Pill) lướt êm ái dưới tab đang chọn
@@ -179,18 +186,16 @@ private fun ModernBottomTabItem(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val reducedMotion = LocalReducedMotion.current
     val selectionProgress by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.85f,
-            stiffness = 380f
-        ),
+        animationSpec = AppMotion.interactiveSpring(reducedMotion),
         label = "tabSelectionProgress"
     )
 
     val activeColor by animateColorAsState(
         targetValue = if (isSelected) AppColors.GreenPrimary else AppColors.TextSecondary,
-        animationSpec = tween(220),
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_SHORT_MS, reducedMotion),
         label = "tabActiveColor"
     )
 

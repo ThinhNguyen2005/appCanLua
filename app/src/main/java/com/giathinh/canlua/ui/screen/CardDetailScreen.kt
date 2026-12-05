@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,14 +75,24 @@ import com.giathinh.canlua.ui.component.ThousandSeparatorOutputTransformation
 import com.giathinh.canlua.ui.component.digitsOnlyInputTransformation
 import com.giathinh.canlua.ui.component.detail.BagEntriesCard
 import com.giathinh.canlua.ui.component.detail.BagEntryActionSheet
+import com.giathinh.canlua.ui.component.detail.CardDetailSkeleton
 import com.giathinh.canlua.ui.component.detail.CardInfoCard
 import com.giathinh.canlua.ui.component.detail.FinancialSummaryCard
 import com.giathinh.canlua.ui.component.detail.WeightSummaryCard
 import com.giathinh.canlua.ui.component.rememberHeaderHeights
 import com.giathinh.canlua.ui.feedback.LocalAppToast
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.navigation.navigateSingleTop
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.viewmodel.CardDetailViewModel
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -136,6 +147,7 @@ fun CardDetailScreenContent(
 
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val appToast = LocalAppToast.current
     val scope = rememberCoroutineScope()
 
@@ -155,6 +167,7 @@ fun CardDetailScreenContent(
     val pdfPremiumRequiredMsg = stringResource(R.string.card_detail_pdf_premium_required)
     val pdfSubjectTemplate = stringResource(R.string.card_detail_pdf_subject)
     val pdfShareTitle = stringResource(R.string.card_detail_pdf_share_title)
+    val pdfExportingMsg = stringResource(R.string.card_detail_pdf_exporting)
     val pdfErrorTemplate = stringResource(R.string.card_detail_pdf_error)
     val unknownErrorMsg = stringResource(R.string.card_detail_unknown_error)
 
@@ -218,6 +231,7 @@ fun CardDetailScreenContent(
     var entryToEdit by remember { mutableStateOf<WeightEntry?>(null) }
     var entryToEditIndex by remember { mutableIntStateOf(0) }
     var showAddPaymentDialog by remember { mutableStateOf(false) }
+    var isExportingPdf by remember { mutableStateOf(false) }
 
     val loadedCard = currentCard
     if (!viewModelLoading && loadedCard == null) {
@@ -255,7 +269,7 @@ fun CardDetailScreenContent(
                 )
                 Spacer(modifier = Modifier.height(AppDimensions.SpacingLg))
                 Button(
-                    onClick = { navController.popBackStack() },
+                    onClick = { navController.safePopBackStack() },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AppColors.GreenPrimary,
                         contentColor = AppColors.OnGreenPrimary
@@ -286,8 +300,9 @@ fun CardDetailScreenContent(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (c.isLocked) showUnlockConfirm = true
-                            else navController.navigate("weight_input/${cardId}")
+                            else navController.navigateSingleTop("weight_input/${cardId}")
                         },
+                        modifier = Modifier.navigationBarsPadding(),
                         icon = {
                             Icon(
                                 imageVector = if (c.isLocked) Icons.Default.LockOpen else Icons.Outlined.Scale,
@@ -332,39 +347,48 @@ fun CardDetailScreenContent(
             pageCount = { tables.size.coerceAtLeast(1) }
         )
 
+        val reducedMotion = LocalReducedMotion.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = paddingValues.calculateBottomPadding())
         ) {
-            PullToRefreshBox(
-                isRefreshing = isRefreshing,
-                onRefresh = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    isRefreshing = true
-                },
-                state = pullState,
-                modifier = Modifier.fillMaxSize(),
-                indicator = {
-                    PullToRefreshDefaults.Indicator(
-                        state = pullState,
+            Crossfade(
+                targetState = isLoading && currentCard == null,
+                animationSpec = AppMotion.standardTween(AppMotion.DURATION_MEDIUM_MS, reducedMotion),
+                label = "card_detail_skeleton_fade"
+            ) { showSkeleton ->
+                if (showSkeleton) {
+                    CardDetailSkeleton(topSpacerHeight = heights.expanded + 16.dp)
+                } else {
+                    PullToRefreshBox(
                         isRefreshing = isRefreshing,
-                        color = AppColors.GreenPrimary,
-                        containerColor = AppColors.GreenSurface,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = heights.collapsed + 8.dp)
-                    )
-                }
-            ) {
-                LazyColumn(
-                    state = scrollState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(scrollDir),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+                        onRefresh = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isRefreshing = true
+                        },
+                        state = pullState,
+                        modifier = Modifier.fillMaxSize(),
+                        indicator = {
+                            PullToRefreshDefaults.Indicator(
+                                state = pullState,
+                                isRefreshing = isRefreshing,
+                                color = AppColors.GreenPrimary,
+                                containerColor = AppColors.GreenSurface,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = heights.collapsed + 8.dp)
+                            )
+                        }
+                    ) {
+                        LazyColumn(
+                            state = scrollState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .nestedScroll(scrollDir),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
                     item { Spacer(modifier = Modifier.height(heights.expanded + 16.dp)) }
 
                     // Card 0: Thông tin phiếu
@@ -519,7 +543,7 @@ fun CardDetailScreenContent(
                                         appToast.warning(unlockTableFirstMsg)
                                     } else {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        navController.navigate("weight_input/${cardId}")
+                                        navController.navigateSingleTop("weight_input/${cardId}")
                                     }
                                 },
                                 onEntryClick = { entry, globalIdx ->
@@ -532,6 +556,8 @@ fun CardDetailScreenContent(
                                 },
                                 numberFormat = numberFormat
                             )
+                        }
+                    }
                         }
                     }
                 }
@@ -558,7 +584,7 @@ fun CardDetailScreenContent(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 showDeleteConfirm = false
                                 viewModel.deleteCard(card) {
-                                    navController.popBackStack()
+                                    navController.safePopBackStack()
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -633,7 +659,9 @@ fun CardDetailScreenContent(
                         viewModel.deleteWeightEntry(entry)
                         entryActionTarget = null
 
-                        appToast.success(context.getString(R.string.card_detail_deleted_bag, entryActionGlobalIndex))
+                        appToast.success(
+                            resources.getString(R.string.card_detail_deleted_bag, entryActionGlobalIndex)
+                        )
                     }
                 )
             }
@@ -650,7 +678,13 @@ fun CardDetailScreenContent(
                     onConfirm = { newWeight ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.updateWeightEntry(targetEntry.copy(weight = newWeight))
-                        appToast.success("Đã cập nhật bao #$entryToEditIndex: ${numberFormat.format(newWeight)} kg")
+                        appToast.success(
+                            resources.getString(
+                                R.string.card_detail_updated_bag_toast,
+                                entryToEditIndex,
+                                numberFormat.format(newWeight)
+                            )
+                        )
                         showEditEntryDialog = false
                         entryToEdit = null
                     }
@@ -665,7 +699,12 @@ fun CardDetailScreenContent(
                     onConfirm = { amount, description ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.addPayment(card.id, amount, description)
-                        appToast.success("Đã ghi nhận thanh toán ${numberFormat.format(amount)} đ")
+                        appToast.success(
+                            resources.getString(
+                                R.string.card_detail_payment_recorded_toast,
+                                numberFormat.format(amount)
+                            )
+                        )
                         showAddPaymentDialog = false
                     }
                 )
@@ -674,7 +713,7 @@ fun CardDetailScreenContent(
             CustomHeader(
                 card = card,
                 modifier = Modifier.height(headerHeight),
-                onBack = { navController.popBackStack() },
+                onBack = { navController.safePopBackStack() },
                 showOverflow = showOverflow,
                 onOverflowChange = { if (!isLoading) showOverflow = it },
                 onEditCard = {
@@ -696,34 +735,40 @@ fun CardDetailScreenContent(
                     }
                 },
                 onExportPdf = {
-                    if (isLoading) return@CustomHeader
+                    if (isLoading || isExportingPdf) return@CustomHeader
                     if (!com.giathinh.canlua.util.PremiumState.isPremium.value) {
                         appToast.warning(pdfPremiumRequiredMsg)
-                        navController.navigate("premium")
+                        navController.navigateSingleTop("premium")
                         return@CustomHeader
                     }
-                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching {
-                            val file = com.giathinh.canlua.util.PdfExporter.export(
-                                context = context,
-                                card = card,
-                                entries = weightEntries
-                            )
-                            val uri = com.giathinh.canlua.util.PdfExporter.shareUri(context, file)
+                    isExportingPdf = true
+                    appToast.info(pdfExportingMsg)
+                    scope.launch {
+                        try {
+                            val uri = withContext(Dispatchers.IO) {
+                                val file = com.giathinh.canlua.util.PdfExporter.export(
+                                    context = context,
+                                    card = card,
+                                    entries = weightEntries
+                                )
+                                com.giathinh.canlua.util.PdfExporter.shareUri(context, file)
+                            }
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/pdf"
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 putExtra(Intent.EXTRA_SUBJECT, pdfSubjectTemplate.format(card.id))
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(
-                                Intent.createChooser(intent, pdfShareTitle)
-                            )
-                        }.onFailure {
-                            com.giathinh.canlua.util.AnalyticsHelper.logNonFatal(it, tag = "pdf_export")
+                            context.startActivity(Intent.createChooser(intent, pdfShareTitle))
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (ex: Exception) {
+                            com.giathinh.canlua.util.AnalyticsHelper.logNonFatal(ex, tag = "pdf_export")
                             appToast.error(
-                                pdfErrorTemplate.format(it.message ?: unknownErrorMsg)
+                                pdfErrorTemplate.format(ex.message ?: unknownErrorMsg)
                             )
+                        } finally {
+                            isExportingPdf = false
                         }
                     }
                 },
@@ -1439,6 +1484,7 @@ fun AddPaymentDialog(
     val rawAmount = amountText.filter { it.isDigit() }.toDoubleOrNull() ?: 0.0
     val isValid = rawAmount > 0.0
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     AlertDialog(
         onDismissRequest = onDismiss,

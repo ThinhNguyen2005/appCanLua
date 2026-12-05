@@ -1083,5 +1083,26 @@
     <string name="create_card_optional_filled_count">Đã điền %1$d mục</string>
     <string name="create_card_cccd_counter">%1$d/12 chữ số</string>
 
+    <!-- Motion, Feedback & Polish -->
+    <string name="toast_dismiss_a11y">%1$s. Nhấn đúp để đóng thông báo.</string>
+    <string name="action_retry">Thử lại</string>
+    <string name="action_undo_trash">Khôi phục</string>
+    <string name="auth_toggle_password_show">Hiện mật khẩu</string>
+    <string name="auth_toggle_password_hide">Ẩn mật khẩu</string>
+    <string name="profile_setup_name_required">Vui lòng nhập họ tên hoặc tên hiển thị</string>
+    <string name="profile_setup_saving">Đang lưu hồ sơ…</string>
+    <string name="sync_backup_title">Sao lưu dữ liệu đám mây</string>
+    <string name="sync_backup_status_success">Đã sao lưu cơ sở dữ liệu lên đám mây an toàn.</string>
+    <string name="sync_backup_status_error">Chưa thể sao lưu: %1$s</string>
+    <string name="sync_backup_status_in_progress">Đang đóng gói và tải dữ liệu lên đám mây…</string>
+    <string name="sync_backup_status_idle">Tạo bản sao lưu nén của cơ sở dữ liệu lên đám mây phòng trường hợp đổi máy.</string>
+    <string name="sync_backup_last_time">Lần sao lưu gần nhất: %1$s</string>
+    <string name="sync_backup_btn_action">Sao lưu ngay lên đám mây</string>
+    <string name="feedback_error_send_failed">Chưa thể gửi phản hồi. Kiểm tra mạng rồi thử lại.</string>
+    <string name="premium_billing_unavailable">Thanh toán Google Play hiện chưa sẵn sàng. Vui lòng thử lại sau.</string>
+    <string name="deleted_cards_restored_toast">Đã khôi phục phiếu %1$s</string>
+    <string name="deleted_cards_purged_toast">Đã xóa vĩnh viễn phiếu cân</string>
+    <string name="card_detail_pdf_exporting">Đang tạo file PDF phiếu cân…</string>
+
 </resources>
 
