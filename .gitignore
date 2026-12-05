@@ -33,3 +33,6 @@ error.txt
 duLieuKiemtra.md
 CLAUDE.md
 /app/release/*
+/.zed
+hs_err_pid*.log
+replay_pid*.log
