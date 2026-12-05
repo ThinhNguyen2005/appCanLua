@@ -2,6 +2,9 @@ package com.giathinh.canlua.util
 
 import android.content.Context
 import com.giathinh.canlua.BuildConfig
+import com.giathinh.canlua.ads.AdConfigProvider
+import com.giathinh.canlua.ads.AdEffectiveConfig
+import com.giathinh.canlua.ads.AdEffectiveConfigParser
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import kotlinx.coroutines.tasks.await
@@ -25,11 +28,14 @@ import kotlinx.coroutines.flow.asStateFlow
 object FirebaseRemoteConfigManager {
 
     // Keys — giữ tại đây để dễ tìm/thay đổi
+    private const val TAG = "RemoteConfigAds"
     const val KEY_EARLY_ADOPTER_ENABLED = "early_adopter_enabled"
     const val KEY_EARLY_ADOPTER_CUTOFF_MS = "early_adopter_cutoff_ms"
     const val KEY_TUTORIAL_VIDEO_URL = "tutorial_video_url"
     const val KEY_WEBSITE_URL = "website_url"
     const val KEY_BACKEND_PROXY_URL = "backend_proxy_url"
+    const val KEY_ADS_KILL_SWITCH = "ads_kill_switch"
+    const val KEY_ADS_CONFIG_JSON = "ads_config_json"
 
     // Defaults — fallback khi chưa fetch hoặc fetch lỗi
     private const val DEFAULT_EARLY_ADOPTER_ENABLED = true
@@ -37,6 +43,11 @@ object FirebaseRemoteConfigManager {
     private const val DEFAULT_TUTORIAL_VIDEO_URL = "https://canluavn.web.app/"
     private const val DEFAULT_WEBSITE_URL = "https://canluavn.web.app/"
     private const val DEFAULT_BACKEND_PROXY_URL = ""
+    private const val DEFAULT_ADS_KILL_SWITCH = false
+    private const val DEFAULT_ADS_CONFIG_JSON = ""
+    private const val FETCH_INTERVAL_DEBUG_SEC = 0L
+    private const val FETCH_INTERVAL_PROD_SEC = 1_800L
+    private const val AD_CONFIG_CACHE_MAX_AGE_MS = 24 * 60 * 60_000L
 
     private var remoteConfig: FirebaseRemoteConfig = FirebaseRemoteConfig.getInstance()
 
@@ -53,12 +64,16 @@ object FirebaseRemoteConfigManager {
     private val _websiteUrl = MutableStateFlow(DEFAULT_WEBSITE_URL)
     val websiteUrlFlow: StateFlow<String> = _websiteUrl.asStateFlow()
 
+    private val _adEffectiveConfig = MutableStateFlow(AdEffectiveConfig())
+    val adEffectiveConfigFlow: StateFlow<AdEffectiveConfig> = _adEffectiveConfig.asStateFlow()
+
     /**
      * Khởi tạo bất đồng bộ và chờ setConfigSettings/setDefaults hoàn tất trước khi đọc giá trị.
      */
     suspend fun initAwait() {
+        val minFetchIntervalSec = if (BuildConfig.DEBUG) FETCH_INTERVAL_DEBUG_SEC else FETCH_INTERVAL_PROD_SEC
         val configSettings = FirebaseRemoteConfigSettings.Builder()
-            .setMinimumFetchIntervalInSeconds(30 * 60L)
+            .setMinimumFetchIntervalInSeconds(minFetchIntervalSec)
             .build()
 
         runCatching { remoteConfig.setConfigSettingsAsync(configSettings).await() }
@@ -69,10 +84,13 @@ object FirebaseRemoteConfigManager {
                     KEY_EARLY_ADOPTER_CUTOFF_MS to DEFAULT_EARLY_ADOPTER_CUTOFF_MS,
                     KEY_TUTORIAL_VIDEO_URL to DEFAULT_TUTORIAL_VIDEO_URL,
                     KEY_WEBSITE_URL to DEFAULT_WEBSITE_URL,
-                    KEY_BACKEND_PROXY_URL to DEFAULT_BACKEND_PROXY_URL
+                    KEY_BACKEND_PROXY_URL to DEFAULT_BACKEND_PROXY_URL,
+                    KEY_ADS_KILL_SWITCH to DEFAULT_ADS_KILL_SWITCH,
+                    KEY_ADS_CONFIG_JSON to DEFAULT_ADS_CONFIG_JSON
                 )
             ).await()
         }
+        refreshAdEffectiveConfig()
         fetchAndActivate()
     }
 
@@ -85,8 +103,9 @@ object FirebaseRemoteConfigManager {
 
         // 30 phút cache (minimum theo Firebase quota-free).
         // 0 giờ = không dùng cache → luôn fetch mới → không recommended cho production.
+        val minFetchIntervalSec = if (BuildConfig.DEBUG) FETCH_INTERVAL_DEBUG_SEC else FETCH_INTERVAL_PROD_SEC
         val configSettings = FirebaseRemoteConfigSettings.Builder()
-            .setMinimumFetchIntervalInSeconds(30 * 60L)
+            .setMinimumFetchIntervalInSeconds(minFetchIntervalSec)
             .build()
 
         remoteConfig.setConfigSettingsAsync(configSettings)
@@ -97,9 +116,12 @@ object FirebaseRemoteConfigManager {
                 KEY_EARLY_ADOPTER_ENABLED to DEFAULT_EARLY_ADOPTER_ENABLED,
                 KEY_EARLY_ADOPTER_CUTOFF_MS to DEFAULT_EARLY_ADOPTER_CUTOFF_MS,
                 KEY_TUTORIAL_VIDEO_URL to DEFAULT_TUTORIAL_VIDEO_URL,
-                KEY_WEBSITE_URL to DEFAULT_WEBSITE_URL
+                KEY_WEBSITE_URL to DEFAULT_WEBSITE_URL,
+                KEY_ADS_KILL_SWITCH to DEFAULT_ADS_KILL_SWITCH,
+                KEY_ADS_CONFIG_JSON to DEFAULT_ADS_CONFIG_JSON
             )
         )
+        refreshAdEffectiveConfig()
 
         // Fetch + activate ngay để lấy giá trị mới nhất.
         // Nếu lỗi → dùng cached/default value (không crash).
@@ -123,6 +145,7 @@ object FirebaseRemoteConfigManager {
                     if (tutorialUrl.isNotBlank()) _tutorialVideoUrl.value = tutorialUrl
                     val webUrl = remoteConfig.getString(KEY_WEBSITE_URL)
                     if (webUrl.isNotBlank()) _websiteUrl.value = webUrl
+                    refreshAdEffectiveConfig(logDiagnostic = true)
                 }
                 // else: dùng cached/default, không cần xử lý
             }
@@ -136,12 +159,63 @@ object FirebaseRemoteConfigManager {
      */
     suspend fun forceFetch(): Boolean {
         return try {
-            remoteConfig.fetchAndActivate().await()
+            val activated = remoteConfig.fetchAndActivate().await()
+            refreshAdEffectiveConfig(logDiagnostic = true)
+            activated
         } catch (e: Exception) {
             // Lỗi network/Firebase → dùng cached
+            refreshAdEffectiveConfig(logDiagnostic = true)
             false
         }
     }
+
+    private fun isAdConfigCacheExpired(): Boolean {
+        val lastFetchMs = runCatching { remoteConfig.info.fetchTimeMillis }.getOrDefault(0L)
+        if (lastFetchMs <= 0L) return false
+        return (System.currentTimeMillis() - lastFetchMs) > AD_CONFIG_CACHE_MAX_AGE_MS
+    }
+
+    private fun refreshAdEffectiveConfig(logDiagnostic: Boolean = false): AdEffectiveConfig {
+        val killSwitchValue = runCatching { remoteConfig.getValue(KEY_ADS_KILL_SWITCH) }.getOrNull()
+        val killSwitch = if (
+            killSwitchValue != null &&
+            killSwitchValue.source != FirebaseRemoteConfig.VALUE_SOURCE_STATIC
+        ) {
+            runCatching { killSwitchValue.asBoolean() }.getOrDefault(DEFAULT_ADS_KILL_SWITCH)
+        } else {
+            DEFAULT_ADS_KILL_SWITCH
+        }
+
+        val rawJsonValue = runCatching { remoteConfig.getValue(KEY_ADS_CONFIG_JSON) }.getOrNull()
+        val rawJson = if (
+            rawJsonValue != null &&
+            rawJsonValue.source != FirebaseRemoteConfig.VALUE_SOURCE_STATIC
+        ) {
+            runCatching { rawJsonValue.asString() }.getOrDefault(DEFAULT_ADS_CONFIG_JSON)
+        } else {
+            DEFAULT_ADS_CONFIG_JSON
+        }
+
+        val parsed = AdEffectiveConfigParser.parse(
+            rawJson = rawJson,
+            globalKillSwitch = killSwitch,
+            isCacheExpired = isAdConfigCacheExpired(),
+        )
+        val changed = _adEffectiveConfig.value != parsed
+        _adEffectiveConfig.value = parsed
+        if (BuildConfig.DEBUG && (logDiagnostic || changed)) {
+            android.util.Log.i(
+                TAG,
+                "Effective AdConfig: version=${parsed.configVersion}, killSwitch=${parsed.globalKillSwitch}, " +
+                    "exp=${parsed.experimentId}/${parsed.variantId}, fallback=${parsed.isFallbackConfig}, " +
+                    "interstitial=${parsed.interstitialEnabled}",
+            )
+        }
+        return parsed
+    }
+
+    val currentAdEffectiveConfig: AdEffectiveConfig
+        get() = refreshAdEffectiveConfig()
 
     // ─── Type-safe getters ───────────────────────────────────────────
 
@@ -184,4 +258,12 @@ object FirebaseRemoteConfigManager {
             .trim()
             .takeIf { it.isNotBlank() }
             ?: BuildConfig.BACKEND_PROXY_URL.trim()
+}
+
+class RemoteAdConfigProvider @javax.inject.Inject constructor() : AdConfigProvider {
+    override val configFlow: StateFlow<AdEffectiveConfig> =
+        FirebaseRemoteConfigManager.adEffectiveConfigFlow
+
+    override fun currentConfig(): AdEffectiveConfig =
+        FirebaseRemoteConfigManager.currentAdEffectiveConfig
 }

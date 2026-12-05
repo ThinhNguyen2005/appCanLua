@@ -1143,6 +1143,14 @@
     <string name="deleted_cards_restored_toast">Đã khôi phục phiếu %1$s</string>
     <string name="deleted_cards_purged_toast">Đã xóa vĩnh viễn phiếu cân</string>
     <string name="card_detail_pdf_exporting">Đang tạo file PDF phiếu cân…</string>
+    <string name="action_undo">Hoàn tác</string>
+    <string name="card_create_error_toast">Không thể tạo phiếu cân. Vui lòng thử lại.</string>
+    <string name="card_detail_location_updated_toast">Đã cập nhật vị trí ruộng lúa</string>
+    <string name="card_detail_location_failed_toast">Không lấy được vị trí GPS. Kiểm tra quyền vị trí và thử lại.</string>
+    <string name="card_mutation_error_locked">Phiếu đã khóa, vui lòng mở khóa trước khi sửa.</string>
+    <string name="card_mutation_error_stale">Dữ liệu phiếu vừa thay đổi, vui lòng tải lại.</string>
+    <string name="card_mutation_error_session">Phiên đăng nhập đã thay đổi, vui lòng thử lại.</string>
+    <string name="card_mutation_error_generic">Không thể lưu thay đổi. Vui lòng thử lại.</string>
 
 </resources>
 

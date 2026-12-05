@@ -1111,5 +1111,13 @@
     <string name="deleted_cards_restored_toast">ກູ້ຄືນໃບຊັ່ງ %1$s ແລ້ວ</string>
     <string name="deleted_cards_purged_toast">ລຶບໃບຊັ່ງຖາວອນແລ້ວ</string>
     <string name="card_detail_pdf_exporting">ກຳລັງສ້າງໄຟລ໌ PDF ໃບຊັ່ງ…</string>
+    <string name="action_undo">ຍົກເລີກຄືນ</string>
+    <string name="card_create_error_toast">ບໍ່ສາມາດສ້າງໃບຊັ່ງໄດ້. ກະລຸນາລອງໃໝ່.</string>
+    <string name="card_detail_location_updated_toast">ອັບເດດຕຳແໜ່ງນາເຂົ້າແລ້ວ</string>
+    <string name="card_detail_location_failed_toast">ບໍ່ສາມາດຮັບຕຳແໜ່ງ GPS ໄດ້. ກວດສອບສິດຕຳແໜ່ງແລ້ວລອງໃໝ່.</string>
+    <string name="card_mutation_error_locked">ໃບຊັ່ງນີ້ຖືກລັອກແລ້ວ. ກະລຸນາປົດລັອກກ່ອນແກ້ໄຂ.</string>
+    <string name="card_mutation_error_stale">ຂໍ້ມູນໃບຊັ່ງມີການປ່ຽນແປງ. ກະລຸນາໂຫຼດຄືນແລ້ວລອງໃໝ່.</string>
+    <string name="card_mutation_error_session">ເຊສຊັນການເຂົ້າສູ່ລະບົບປ່ຽນໄປ. ກະລຸນາລອງໃໝ່.</string>
+    <string name="card_mutation_error_generic">ບໍ່ສາມາດບັນທຶກການປ່ຽນແປງໄດ້. ກະລຸນາລອງໃໝ່.</string>
 
 </resources>

@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import kotlinx.coroutines.delay
 
 /**
  * Provides system reduced-motion state (`ANIMATOR_DURATION_SCALE == 0f`) across the UI tree.
@@ -37,10 +39,12 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
  */
 object AppMotion {
     const val DURATION_MICRO_MS = 120
-    const val DURATION_SHORT_MS = 180
-    const val DURATION_MEDIUM_MS = 240
-    const val DURATION_SCREEN_MS = 280
-    const val DURATION_EMPHASIS_MS = 360
+    const val DURATION_COMPONENT_MS = 175
+    const val DURATION_SHORT_MS = 175
+    const val DURATION_MEDIUM_MS = 200
+    const val DURATION_SCREEN_MS = 220
+    const val DURATION_EMPHASIS_MS = 300
+    const val LOADING_INDICATOR_DELAY_MS = 170L
 
     val EasingStandard: Easing = FastOutSlowInEasing
     val EasingEmphasizedDecelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
@@ -121,4 +125,25 @@ fun Modifier.pressScale(
         scaleX = scale
         scaleY = scale
     }
+}
+
+/**
+ * Delays showing a loading indicator by [delayMillis] (150-200ms) to avoid brief flicker
+ * while returning `false` immediately once [isLoading] becomes `false`.
+ */
+@Composable
+fun rememberDelayedLoading(
+    isLoading: Boolean,
+    delayMillis: Long = AppMotion.LOADING_INDICATOR_DELAY_MS
+): Boolean {
+    var showIndicator by remember { mutableStateOf(false) }
+    LaunchedEffect(isLoading, delayMillis) {
+        if (!isLoading) {
+            showIndicator = false
+        } else {
+            if (delayMillis > 0L) delay(delayMillis)
+            showIndicator = true
+        }
+    }
+    return isLoading && showIndicator
 }

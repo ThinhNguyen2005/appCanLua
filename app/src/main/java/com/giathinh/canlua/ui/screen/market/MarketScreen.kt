@@ -108,6 +108,7 @@ import com.giathinh.canlua.ui.component.market.NativeAdCard
 import com.giathinh.canlua.ui.component.market.NativeAdStyle
 import com.giathinh.canlua.ui.component.market.NewsSection
 import com.giathinh.canlua.ui.component.market.RicePriceCard
+import com.giathinh.canlua.ui.feedback.LocalAppToast
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.util.BottomBarVisibility
 import com.giathinh.canlua.ui.util.isScrollingUp
@@ -196,6 +197,7 @@ fun MarketScreenContent(
     val myBids by bidsViewModel.myBids.collectAsStateWithLifecycle()
     val bidUiState by bidsViewModel.uiState.collectAsStateWithLifecycle()
     val screenContext = LocalContext.current
+    val appToast = LocalAppToast.current
     val interstitialAdManager = LocalInterstitialAdManager.current
 
     val editorSheetState = rememberBottomSheetState(
@@ -251,20 +253,26 @@ fun MarketScreenContent(
     }
 
     LaunchedEffect(bidUiState.successMessage, bidUiState.errorMessage) {
-        bidUiState.successMessage?.let {
-            snackbarHostState.showSnackbar(it)
+        bidUiState.successMessage?.let { msg ->
             bidsViewModel.clearMessage()
             showEditor = false
             editingBid = null
+            appToast.success(msg)
+            interstitialAdManager?.recordMeaningfulTaskCompleted(
+                taskKey = "bid_published:${System.nanoTime()}",
+                role = "TRADER",
+                taskType = "bid_published",
+            )
             interstitialAdManager?.maybeShow(
                 context = screenContext,
                 trigger = InterstitialTrigger.TRADER_BID_PUBLISHED,
-                isTrader = true
+                isTrader = true,
+                route = "market",
             )
         }
-        bidUiState.errorMessage?.let {
-            snackbarHostState.showSnackbar(it)
+        bidUiState.errorMessage?.let { err ->
             bidsViewModel.clearMessage()
+            appToast.error(err)
         }
     }
 

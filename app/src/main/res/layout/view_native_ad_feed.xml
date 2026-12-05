@@ -37,6 +37,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:paddingEnd="24dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -107,8 +108,8 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_ad_cta_btn"
                 android:maxLines="1"
-                android:minWidth="0dp"
-                android:minHeight="44dp"
+                android:minWidth="48dp"
+                android:minHeight="48dp"
                 android:paddingStart="14dp"
                 android:paddingTop="8dp"
                 android:paddingEnd="14dp"

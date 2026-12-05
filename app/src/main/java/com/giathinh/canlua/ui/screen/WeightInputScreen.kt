@@ -73,7 +73,6 @@ import androidx.compose.material.icons.outlined.Info
 import com.giathinh.canlua.data.bluetooth.ScaleCaptureMode
 import com.giathinh.canlua.data.bluetooth.ScaleConnectionState
 import com.giathinh.canlua.domain.WeighValidation
-import com.giathinh.canlua.ui.component.ShimmerBox
 import com.giathinh.canlua.ui.component.weight.BluetoothScaleSheet
 import com.giathinh.canlua.ui.component.weight.WeightInputSkeleton
 import com.giathinh.canlua.ui.component.weight.WeightMetricsCard
@@ -133,16 +132,13 @@ fun WeightInputScreenContent(
     onCreateQr: () -> Unit = {},
     onScanQr: () -> Unit = {}
 ) {
-    // Trang nhập cân chủ yếu là gõ số vào ô → 120Hz không mang lại lợi ích thị giác.
-    // Request 60Hz để tiết kiệm pin vì user dành phần lớn thời gian ở đây.
-    com.giathinh.canlua.ui.util.RequestLowRefreshRate()
-    
-    // Sử dụng collectAsStateWithLifecycle để tự động giải phóng tài nguyên khi chạy nền
+    // Giữ nguyên refresh rate tự nhiên của thiết bị (không ép 60Hz).
     val currentCard by viewModel.currentCard.collectAsStateWithLifecycle()
     val weightEntries by viewModel.weightEntries.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appToast = com.giathinh.canlua.ui.feedback.LocalAppToast.current
+    val interstitialAdManager = com.giathinh.canlua.ads.LocalInterstitialAdManager.current
 
     val onBagWeightChange = remember(cardId) { { weight: Double -> viewModel.updateCardBagWeight(cardId, weight) } }
     val onBagMethodChange = remember(cardId) {
@@ -243,30 +239,10 @@ fun WeightInputScreenContent(
         }
     }
 
-    // === LAZY INIT (Performance Optimization) ===
-    // Trì hoãn render hệ thống grid 25 ô × N bảng + FocusRequesters + khởi tạo TTS
-    // đến khi enter animation (NAV_DURATION_MS = 300ms) hoàn tất + 50ms buffer.
-    // Tại sao? Mở màn trùng với enter animation → main thread bị nghẽn:
-    //   - HorizontalPager measure tất cả pages
-    //   - 25 FocusRequester per table được tạo (5×5 grid)
-    //   - TTS engine init bounce qua system binder dù chạy trên Dispatchers.IO
-    // 350ms đảm bảo enter animation chạy mượt 60fps trước khi composition heavy
-    // work bắt đầu. Gate 150ms cũ chỉ che ~½ animation → vẫn drop frame.
-    val reducedMotion = LocalReducedMotion.current
-    var isAnimationFinished by remember { mutableStateOf(reducedMotion) }
-    LaunchedEffect(reducedMotion) {
-        if (reducedMotion) {
-            isAnimationFinished = true
-        } else if (!isAnimationFinished) {
-            delay(350L)
-            isAnimationFinished = true
-        }
-    }
-
-    // TTS init đợi đến sau animation — binder transaction tới TextToSpeech service
-    // có thể block main thread vài chục ms dù launch trên IO dispatcher.
-    LaunchedEffect(isAnimationFinished) {
-        if (isAnimationFinished) viewModel.startTts()
+    // Khởi tạo TTS sau khung hình đầu tiên để không cản render dữ liệu cân đã sẵn sàng.
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        viewModel.startTts()
     }
 
     // === CHECK NULL DỮ LIỆU (Đặt SAU khi các state remember đã được đăng ký) ===
@@ -380,37 +356,26 @@ fun WeightInputScreenContent(
                 }
             }
 
-            if (isAnimationFinished) {
-                stableTables.forEachIndexed { pageIndex, stableTable ->
-                    item(key = "weight_table_$pageIndex") {
-                        val onNeedNextTable = remember { { viewModel.incrementManualTableCount() } }
-                        Column(
-                            modifier = Modifier.animateItem(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            WeightTableCard(
-                                tableIndex = pageIndex + 1,
-                                stableTableData = stableTable,
-                                tableIndexInList = pageIndex,
-                                onNeedNextTable = onNeedNextTable,
-                                onWeightEntered = onCellWeightEntered,
-                                isLocked = card.isLocked,
-                                weightInputMode = card.weightInputMode
-                            )
-                            // Truyền trực tiếp wrapper — ColumnTotalsRow tự remember tính tổng
-                            // → Skippable hoàn toàn khi bảng khác thay đổi
-                            ColumnTotalsRow(stableTableData = stableTable)
-                        }
+            stableTables.forEachIndexed { pageIndex, stableTable ->
+                item(key = "weight_table_$pageIndex") {
+                    val onNeedNextTable = remember { { viewModel.incrementManualTableCount() } }
+                    Column(
+                        modifier = Modifier.animateItem(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        WeightTableCard(
+                            tableIndex = pageIndex + 1,
+                            stableTableData = stableTable,
+                            tableIndexInList = pageIndex,
+                            onNeedNextTable = onNeedNextTable,
+                            onWeightEntered = onCellWeightEntered,
+                            isLocked = card.isLocked,
+                            weightInputMode = card.weightInputMode
+                        )
+                        // Truyền trực tiếp wrapper — ColumnTotalsRow tự remember tính tổng
+                        // → Skippable hoàn toàn khi bảng khác thay đổi
+                        ColumnTotalsRow(stableTableData = stableTable)
                     }
-                }
-            } else {
-                item(key = "weight_table_placeholder") {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(360.dp),
-                        cornerRadius = 16.dp
-                    )
                 }
             }
 
@@ -428,7 +393,14 @@ fun WeightInputScreenContent(
             if (showLockConfirmDialog) {
                 WeightInputLockConfirmDialog(
                     onConfirm = {
-                        viewModel.toggleCardLock(card.id)
+                        viewModel.toggleCardLock(card.id) { isLocked ->
+                            if (isLocked) {
+                                interstitialAdManager?.recordMeaningfulTaskCompleted(
+                                    taskKey = "card_locked:${card.id}",
+                                    taskType = "card_locked",
+                                )
+                            }
+                        }
                         HapticUtil.confirm(context)
                         showLockConfirmDialog = false
                     },
@@ -992,6 +964,7 @@ private fun GridCell(
     var cellErrorShake by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val appToast = com.giathinh.canlua.ui.feedback.LocalAppToast.current
+    val interstitialAdManager = com.giathinh.canlua.ads.LocalInterstitialAdManager.current
     val latestOnValueEntered by rememberUpdatedState(onValueEntered)
     val latestOnNextFocus by rememberUpdatedState(onNextFocus)
     val maxLen = maxInputDigits(weightInputMode)
