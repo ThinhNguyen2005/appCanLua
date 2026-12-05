@@ -31,8 +31,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +67,7 @@ import com.giathinh.canlua.ui.component.profile.QuickStatsGlassGrid
 import com.giathinh.canlua.ui.component.profile.SecondaryStatsRow
 import com.giathinh.canlua.ui.component.profile.TraderProfileSkeleton
 import com.giathinh.canlua.ui.navigation.BottomNavItem
+import com.giathinh.canlua.ui.navigation.navigateSingleTop
 import com.giathinh.canlua.ui.screen.profile.GuestLoginPromoCard
 import com.giathinh.canlua.ui.screen.profile.PremiumStatusCard
 import com.giathinh.canlua.ui.screen.profile.PremiumUpsellCard
@@ -103,7 +108,12 @@ fun TraderProfileScreen(
     val profile by profileViewModel.profile.collectAsStateWithLifecycle(initialValue = null)
     val dash by dashboardViewModel.dashboardData.collectAsStateWithLifecycle(DashboardData.EMPTY)
     val txState by traderTransactionsViewModel.uiState.collectAsStateWithLifecycle()
-    val showSkeleton = profile == null || !dash.isAggregated
+    val isDataReady = profile != null && dash.isAggregated
+    var hasLoadedOnce by rememberSaveable { mutableStateOf(isDataReady) }
+    LaunchedEffect(isDataReady) {
+        if (isDataReady) hasLoadedOnce = true
+    }
+    val showSkeleton = !hasLoadedOnce && !isDataReady
     val isGuestMode by profileViewModel.isGuestMode.collectAsStateWithLifecycle(initialValue = false)
 
     val firebaseUser = remember { FirebaseAuth.getInstance().currentUser }
@@ -301,7 +311,7 @@ fun TraderProfileScreenContent(
                                 HapticUtil.tick(context)
                                 dashboardViewModel.resetAiAnalysis()
                             },
-                            onUpgradeClick = { navController.navigate("premium") }
+                            onUpgradeClick = { navController.navigateSingleTop("premium") }
                         )
                     }
                 }
@@ -337,7 +347,7 @@ fun TraderProfileScreenContent(
                         ),
                         onClick = {
                             HapticUtil.tick(context)
-                            navController.navigate("trader_transactions")
+                            navController.navigateSingleTop("trader_transactions")
                         }
                     )
                 }
@@ -351,7 +361,7 @@ fun TraderProfileScreenContent(
                         subtitle = stringResource(R.string.nav_map_row_subtitle),
                         onClick = {
                             HapticUtil.tick(context)
-                            navController.navigate("trader_map")
+                            navController.navigateSingleTop("trader_map")
                         }
                     )
                 }
@@ -368,14 +378,14 @@ fun TraderProfileScreenContent(
                             isEarlyAdopter = premiumInfo.isEarlyAdopter,
                             onClick = {
                                 HapticUtil.tick(context)
-                                navController.navigate("premium")
+                                navController.navigateSingleTop("premium")
                             }
                         )
                     } else {
                         PremiumUpsellCard(
                             onClick = {
                                 HapticUtil.tick(context)
-                                navController.navigate("premium")
+                                navController.navigateSingleTop("premium")
                             }
                         )
                     }

@@ -2,6 +2,7 @@ package com.giathinh.canlua.ui.component.detail
 
 import com.giathinh.canlua.R
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
@@ -19,17 +20,22 @@ import androidx.compose.material.icons.outlined.MonetizationOn
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.giathinh.canlua.ui.component.AnimatedNumber
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.util.MoneyFormatter
 import java.text.NumberFormat
@@ -53,12 +59,18 @@ fun FinancialSummaryCard(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = LocalReducedMotion.current
     // Locked đè Paid: phiếu khoá → hồng (cuối cùng); đã trả đủ chưa khoá → xanh nhạt.
-    val containerColor = when {
+    val targetContainerColor = when {
         isLocked -> AppColors.LockedSurface
         isPaid -> AppColors.PaidSurface
         else -> AppColors.CardBg
     }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainerColor,
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_SHORT_MS, reducedMotion),
+        label = "financial_card_bg"
+    )
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -112,8 +124,11 @@ fun FinancialSummaryCard(
                 }
             )
             // Dòng đọc tiếng Việt cho "Thành tiền" — căn phải, ngay dưới số tiền
-            val context = androidx.compose.ui.platform.LocalContext.current
-            MoneyFormatter.toWords(totalAmount, context).takeIf { it.isNotEmpty() }?.let { words ->
+            val context = LocalContext.current
+            val totalWords = remember(totalAmount, context) {
+                MoneyFormatter.toWords(totalAmount, context)
+            }
+            totalWords.takeIf { it.isNotEmpty() }?.let { words ->
                 Text(
                     text = words,
                     style = MaterialTheme.typography.bodyMedium,

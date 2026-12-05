@@ -1,8 +1,10 @@
 package com.giathinh.canlua.ui.screen.profile
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,11 +23,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.motion.pressScale
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.util.HapticUtil
 import com.giathinh.canlua.util.TrackScreenRender
@@ -69,7 +79,7 @@ fun PremiumScreen(
                     IconButton(
                         onClick = {
                             HapticUtil.tick(context)
-                            navController.popBackStack()
+                            navController.safePopBackStack()
                         },
                         modifier = Modifier.size(48.dp)
                     ) {
@@ -99,6 +109,7 @@ fun PremiumScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -202,22 +213,40 @@ fun PremiumScreen(
                 )
 
                 // Danh Sách Gói Cước
+                val reducedMotion = LocalReducedMotion.current
                 PremiumPackage.entries.forEach { pack ->
                     val isSelected = selectedPackage == pack
-                    val borderAlpha = if (isSelected) 0.8f else 0.15f
-                    val borderColor = if (isSelected) AppColors.GoldAccent else AppColors.TextHint
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val cardBg by animateColorAsState(
+                        targetValue = if (isSelected) AppColors.GoldLight.copy(alpha = 0.4f) else AppColors.CardBg,
+                        animationSpec = AppMotion.standardTween(AppMotion.DURATION_SHORT_MS, reducedMotion),
+                        label = "premium_pack_bg"
+                    )
+                    val borderColor by animateColorAsState(
+                        targetValue = if (isSelected) AppColors.GoldAccent.copy(alpha = 0.85f) else AppColors.TextHint.copy(alpha = 0.15f),
+                        animationSpec = AppMotion.standardTween(AppMotion.DURATION_SHORT_MS, reducedMotion),
+                        label = "premium_pack_border"
+                    )
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .pressScale(interactionSource = interactionSource, pressedScale = 0.985f)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(if (isSelected) AppColors.GoldLight.copy(alpha = 0.4f) else AppColors.CardBg)
+                            .background(cardBg)
                             .border(
                                 width = if (isSelected) 2.5.dp else 1.dp,
-                                color = borderColor.copy(alpha = borderAlpha),
+                                color = borderColor,
                                 shape = RoundedCornerShape(18.dp)
                             )
-                            .clickable {
+                            .semantics(mergeDescendants = true) {
+                                role = Role.RadioButton
+                                selected = isSelected
+                            }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = ripple()
+                            ) {
                                 HapticUtil.tick(context)
                                 selectedPackage = pack
                             }
@@ -337,12 +366,11 @@ fun PremiumScreen(
     }
 
     // Play Billing chưa được kích hoạt — không tự cấp Premium ở client.
-    LaunchedEffect(isPurchasing) {
+    val billingUnavailableMsg = stringResource(R.string.premium_billing_unavailable)
+    LaunchedEffect(isPurchasing, billingUnavailableMsg) {
         if (isPurchasing) {
             isPurchasing = false
-            snackbarHostState.showSnackbar(
-                "Thanh toán Google Play chưa được kích hoạt. Vui lòng thử lại sau."
-            )
+            snackbarHostState.showSnackbar(billingUnavailableMsg)
         }
     }
 }

@@ -39,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.derivedStateOf
@@ -72,6 +73,8 @@ import com.giathinh.canlua.ui.component.weight.WeighOptionsSheet
 import com.giathinh.canlua.ui.feedback.LocalAppToast
 import com.giathinh.canlua.ui.navigation.AppNavHost
 import com.giathinh.canlua.ui.navigation.BottomNavItem
+import com.giathinh.canlua.ui.navigation.navigateSingleTop
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.util.BottomBarVisibility
 import com.giathinh.canlua.ui.viewmodel.CardListViewModel
@@ -217,9 +220,15 @@ fun MainScreen(deeplinkCardId: String? = null) {
     // do imePadding cộng dồn với paddingValues của Scaffold.
     val isImeVisible = WindowInsets.isImeVisible
 
-    // Các route con mà vẫn hiển thị bottom bar (detail, weight input...)
     val scrollVisible by com.giathinh.canlua.ui.util.BottomBarVisibility.visible.collectAsStateWithLifecycle()
-    val showBottomBar = (isOnTabScreen || currentRoute in listOf("sync_status")) && !isImeVisible && scrollVisible
+    val showBottomBar = isOnTabScreen && !isImeVisible && scrollVisible
+
+    LaunchedEffect(showBottomBar) {
+        com.giathinh.canlua.ui.util.BottomBarVisibility.setShown(showBottomBar)
+    }
+    DisposableEffect(Unit) {
+        onDispose { com.giathinh.canlua.ui.util.BottomBarVisibility.setShown(false) }
+    }
 
     // Title theo tab/route — riêng AI Chat đổi theo audience để truyền tải đúng identity của bot.
     val defaultScaleTitle = stringResource(com.giathinh.canlua.R.string.nav_scale)
@@ -247,7 +256,6 @@ fun MainScreen(deeplinkCardId: String? = null) {
     val topBarSubtitle = if (topBarSubtitleRes != null) stringResource(topBarSubtitleRes) else null
 
     val showTopBar = (isOnTabScreen && currentRoute != BottomNavItem.MARKET.route) ||
-        currentRoute == "trader_transactions" ||
         currentRoute == "trader_map"
 
     // Drawer state cho AI Chat đã được gỡ bỏ hoàn toàn.
@@ -301,7 +309,7 @@ fun MainScreen(deeplinkCardId: String? = null) {
                         when (currentRoute) {
                             "trader_transactions", "trader_map" -> IconButton(onClick = {
                                 HapticUtil.tick(context)
-                                navController.popBackStack()
+                                navController.safePopBackStack()
                             }) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -352,7 +360,7 @@ fun MainScreen(deeplinkCardId: String? = null) {
                         if (isProfileTab) {
                             IconButton(onClick = {
                                 HapticUtil.tick(context)
-                                navController.navigate("settings")
+                                navController.navigateSingleTop("settings")
                             }) {
                                 Icon(
                                     imageVector = Icons.Filled.Settings,
@@ -396,22 +404,31 @@ fun MainScreen(deeplinkCardId: String? = null) {
                     onOpenCreateCard = onOpenCreateCard
                 )
 
+                val reducedMotion = com.giathinh.canlua.ui.motion.LocalReducedMotion.current
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showBottomBar,
-                    enter = fadeIn(animationSpec = tween(200)) + slideInVertically(
-                        animationSpec = spring(
-                            dampingRatio = 0.88f,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        initialOffsetY = { it / 2 }
-                    ),
-                    exit = fadeOut(animationSpec = tween(150)) + slideOutVertically(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        targetOffsetY = { it / 2 }
-                    ),
+                    enter = if (reducedMotion) {
+                        androidx.compose.animation.EnterTransition.None
+                    } else {
+                        fadeIn(animationSpec = tween(200)) + slideInVertically(
+                            animationSpec = spring(
+                                dampingRatio = 0.88f,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            initialOffsetY = { it / 2 }
+                        )
+                    },
+                    exit = if (reducedMotion) {
+                        androidx.compose.animation.ExitTransition.None
+                    } else {
+                        fadeOut(animationSpec = tween(150)) + slideOutVertically(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            targetOffsetY = { it / 2 }
+                        )
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
                     val bottomBarSelectedRoute = if (isProfileRoute) activeProfileRoute else currentRoute
@@ -446,7 +463,7 @@ fun MainScreen(deeplinkCardId: String? = null) {
     if (showHelpSheet.value) {
         HelpBottomSheet(
             hasUnreadFeedback = hasUnreadFeedback,
-            onFeedbackClick = { navController.navigate("feedback") },
+            onFeedbackClick = { navController.navigateSingleTop("feedback") },
             onDismiss = { showHelpSheet.value = false }
         )
     }
@@ -478,7 +495,7 @@ fun MainScreen(deeplinkCardId: String? = null) {
             freeLimit = PremiumState.FREE_CARDS_PER_DAY,
             onUpgrade = {
                 showPremiumQuotaDialog = false
-                navController.navigate("premium")
+                navController.navigateSingleTop("premium")
             },
             onDismiss = { showPremiumQuotaDialog = false }
         )

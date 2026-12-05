@@ -1088,4 +1088,25 @@
     <string name="nav_map_row_subtitle">មើលទីតាំង GPS កន្លែងទិញស្រូវនៅលើផែនទី</string>
     <string name="card_created_toast">បានបង្កើតប័ណ្ណថ្លឹងថ្មី</string>
 
+    <!-- Motion, Feedback & Polish -->
+    <string name="toast_dismiss_a11y">%1$s។ ប៉ះពីរដងដើម្បីបិទការជូនដំណឹង។</string>
+    <string name="action_retry">សាកល្បងម្ដងទៀត</string>
+    <string name="action_undo_trash">ស្ដារឡើងវិញ</string>
+    <string name="auth_toggle_password_show">បង្ហាញពាក្យសម្ងាត់</string>
+    <string name="auth_toggle_password_hide">លាក់ពាក្យសម្ងាត់</string>
+    <string name="profile_setup_name_required">សូមបញ្ចូលឈ្មោះពេញ ឬឈ្មោះបង្ហាញ</string>
+    <string name="profile_setup_saving">កំពុងរក្សាទុកប្រវត្តិរូប…</string>
+    <string name="sync_backup_title">បម្រុងទុកទិន្នន័យលើ Cloud</string>
+    <string name="sync_backup_status_success">បានបម្រុងទុកមូលដ្ឋានទិន្នន័យទៅ Cloud ដោយសុវត្ថិភាព។</string>
+    <string name="sync_backup_status_error">មិនអាចបម្រុងទុកបានទេ៖ %1$s</string>
+    <string name="sync_backup_status_in_progress">កំពុងបង្ហាប់ និងផ្ទុកទិន្នន័យទៅ Cloud…</string>
+    <string name="sync_backup_status_idle">បង្កើតច្បាប់បម្រុងទុកនៃមូលដ្ឋានទិន្នន័យលើ Cloud សម្រាប់ពេលប្ដូរទូរសព្ទ។</string>
+    <string name="sync_backup_last_time">បម្រុងទុកចុងក្រោយ៖ %1$s</string>
+    <string name="sync_backup_btn_action">បម្រុងទុកទៅ Cloud ឥឡូវនេះ</string>
+    <string name="feedback_error_send_failed">មិនអាចផ្ញើមតិកែលម្អបានទេ។ សូមពិនិត្យបណ្ដាញ រួចសាកល្បងម្ដងទៀត។</string>
+    <string name="premium_billing_unavailable">ការទូទាត់ Google Play មិនទាន់អាចប្រើបានទេ។ សូមព្យាយាមម្ដងទៀតនៅពេលក្រោយ។</string>
+    <string name="deleted_cards_restored_toast">បានស្ដារប័ណ្ណ %1$s ឡើងវិញ</string>
+    <string name="deleted_cards_purged_toast">បានលុបប័ណ្ណថ្លឹងជាអចិន្ត្រៃយ៍</string>
+    <string name="card_detail_pdf_exporting">កំពុងបង្កើតឯកសារ PDF ប័ណ្ណថ្លឹង…</string>
+
 </resources>

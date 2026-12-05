@@ -1,5 +1,13 @@
 package com.giathinh.canlua.ui.component.cardlist
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +35,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.viewmodel.CardQuickFilter
 
@@ -84,7 +95,12 @@ fun CardListFilterBar(
             )
         }
 
-        if (activeCount > 0) {
+        val reducedMotion = LocalReducedMotion.current
+        AnimatedVisibility(
+            visible = activeCount > 0,
+            enter = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+            exit = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically()
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -122,15 +138,27 @@ private fun FilterSheetTriggerButton(
     modifier: Modifier = Modifier
 ) {
     val isActive = activeCount > 0
-    val contentColor = if (isActive) AppColors.GreenPrimary else AppColors.TextSecondary
+    val reducedMotion = LocalReducedMotion.current
+    val contentColor by animateColorAsState(
+        targetValue = if (isActive) AppColors.GreenPrimary else AppColors.TextSecondary,
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_MICRO_MS, reducedMotion),
+        label = "filter_btn_content"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isActive) AppColors.GreenSurface else AppColors.CardBg,
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_MICRO_MS, reducedMotion),
+        label = "filter_btn_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) AppColors.GreenPrimary else AppColors.Divider,
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_MICRO_MS, reducedMotion),
+        label = "filter_btn_border"
+    )
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = if (isActive) AppColors.GreenSurface else AppColors.CardBg,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isActive) AppColors.GreenPrimary else AppColors.Divider
-        ),
+        color = containerColor,
+        border = BorderStroke(width = 1.dp, color = borderColor),
         modifier = modifier.heightIn(min = 52.dp)
     ) {
         Row(

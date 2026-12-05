@@ -24,6 +24,11 @@ class FeedbackViewModel @Inject constructor(
     private val feedbackRepository: FeedbackRepository
 ) : ViewModel() {
 
+    companion object {
+        const val ERROR_EMPTY_INPUT = "EMPTY_INPUT"
+        const val ERROR_SEND_FAILED = "SEND_FAILED"
+    }
+
     val feedbacks: StateFlow<List<FirestoreFeedback>> = feedbackRepository.observeMyFeedbacks()
         .stateIn(
             scope = viewModelScope,
@@ -43,7 +48,7 @@ class FeedbackViewModel @Inject constructor(
 
     fun sendFeedback(messageText: String, onSuccess: () -> Unit) {
         if (messageText.isBlank()) {
-            _uiState.value = FeedbackUiState(error = "Vui lòng nhập nội dung phản hồi")
+            _uiState.value = FeedbackUiState(error = ERROR_EMPTY_INPUT)
             return
         }
 
@@ -54,10 +59,15 @@ class FeedbackViewModel @Inject constructor(
                 _uiState.value = FeedbackUiState(sendSuccess = true)
                 onSuccess()
             } else {
-                _uiState.value = FeedbackUiState(
-                    error = result.exceptionOrNull()?.message ?: "Lỗi gửi phản hồi"
-                )
+                val msg = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: ERROR_SEND_FAILED
+                _uiState.value = FeedbackUiState(error = msg)
             }
+        }
+    }
+
+    fun clearError() {
+        if (_uiState.value.error != null) {
+            _uiState.value = _uiState.value.copy(error = null)
         }
     }
 

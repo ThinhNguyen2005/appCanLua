@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -57,6 +58,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.giathinh.canlua.data.model.DeletedCard
+import com.giathinh.canlua.ui.feedback.LocalAppToast
+import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.viewmodel.DeletedCardsViewModel
 import com.giathinh.canlua.util.HapticUtil
@@ -88,14 +91,22 @@ fun DeletedCardsScreenContent(
     val items by viewModel.items.collectAsStateWithLifecycle()
     val restored by viewModel.restored.collectAsStateWithLifecycle()
     var pendingPurge by remember { mutableStateOf<DeletedCard?>(null) }
+    var lastRestoredName by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val appToast = LocalAppToast.current
+    val unnamedLabel = stringResource(R.string.deleted_cards_unnamed)
+    val restoredTemplate = stringResource(R.string.deleted_cards_restored_toast)
+    val purgedMsg = stringResource(R.string.deleted_cards_purged_toast)
 
-    // Sau khi restore thành công → navigate vào card detail.
+    // Sau khi restore thành công → báo toast và navigate vào card detail.
     LaunchedEffect(restored) {
         restored?.let { newId ->
             viewModel.clearRestoredEvent()
+            HapticUtil.confirm(context)
+            appToast.success(restoredTemplate.format(lastRestoredName.ifBlank { unnamedLabel }))
             navController.navigate("card_detail/$newId") {
                 popUpTo("deleted_cards") { inclusive = true }
+                launchSingleTop = true
             }
         }
     }
@@ -114,7 +125,7 @@ fun DeletedCardsScreenContent(
                 navigationIcon = {
                     IconButton(onClick = {
                         HapticUtil.tick(context)
-                        navController.popBackStack()
+                        navController.safePopBackStack()
                     }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -137,13 +148,14 @@ fun DeletedCardsScreenContent(
                 .fillMaxSize()
                 .background(AppColors.Surface)
                 .padding(padding)
+                .navigationBarsPadding()
         ) {
             if (items.isEmpty()) {
                 EmptyState()
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
@@ -154,17 +166,20 @@ fun DeletedCardsScreenContent(
                         )
                     }
                     items(items, key = { it.id }) { tomb ->
-                        DeletedCardRow(
-                            tomb = tomb,
-                            onRestore = {
-                                HapticUtil.tick(context)
-                                viewModel.restore(tomb.id)
-                            },
-                            onPurge = {
-                                HapticUtil.tick(context)
-                                pendingPurge = tomb
-                            }
-                        )
+                        Box(modifier = Modifier.animateItem()) {
+                            DeletedCardRow(
+                                tomb = tomb,
+                                onRestore = {
+                                    HapticUtil.tick(context)
+                                    lastRestoredName = tomb.name.ifBlank { unnamedLabel }
+                                    viewModel.restore(tomb.id)
+                                },
+                                onPurge = {
+                                    HapticUtil.tick(context)
+                                    pendingPurge = tomb
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -200,8 +215,9 @@ fun DeletedCardsScreenContent(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        HapticUtil.tick(context)
+                        HapticUtil.confirm(context)
                         viewModel.purge(tomb.id)
+                        appToast.info(purgedMsg)
                         pendingPurge = null
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = AppColors.Error)

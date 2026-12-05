@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.screen.CardDetailScreen
 import com.giathinh.canlua.ui.screen.CardListScreen
 import com.giathinh.canlua.ui.screen.DeletedCardsScreen
@@ -40,23 +41,21 @@ fun AppNavHost(
     LaunchedEffect(deeplinkCardId) {
         val validCardId = deeplinkCardId?.toLongOrNull()
         if (validCardId != null && validCardId > 0L) {
-            navController.navigate("card_detail/$validCardId")
+            navController.navigateSingleTop("card_detail/$validCardId")
             onDeeplinkConsumed()
         } else if (!deeplinkCardId.isNullOrBlank()) {
             onDeeplinkConsumed()
         }
     }
+    val reducedMotion = LocalReducedMotion.current
     NavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
-        // === Transition mặc định: Fade + Scale 250ms ===
-        // Áp dụng cho tất cả composable bên trong → đồng nhất, tránh lặp code.
-        // Có thể override ở từng composable bằng cách truyền enterTransition/exitTransition.
-        enterTransition = FadeScaleEnter,
-        exitTransition = FadeScaleExit,
-        popEnterTransition = FadeScalePopEnter,
-        popExitTransition = FadeScalePopExit
+        enterTransition = appEnterTransition(reducedMotion),
+        exitTransition = appExitTransition(reducedMotion),
+        popEnterTransition = appPopEnterTransition(reducedMotion),
+        popExitTransition = appPopExitTransition(reducedMotion)
     ) {
         // === Tab 1: Cân Lúa ===
         composable(BottomNavItem.SCALE.route) {
@@ -92,17 +91,17 @@ fun AppNavHost(
 
         // === Tab 2: Thị Trường ===
         composable(BottomNavItem.MARKET.route) {
-            MarketScreen(onUpgradeClick = { navController.navigate("premium") })
+            MarketScreen(onUpgradeClick = { navController.navigateSingleTop("premium") })
         }
 
         // === Tab 3: AI Chat ===
         composable(BottomNavItem.AI_CHAT.route) {
-            AiChatScreen(onUpgradeClick = { navController.navigate("premium") })
+            AiChatScreen(onUpgradeClick = { navController.navigateSingleTop("premium") })
         }
 
         // === Tab 4: Tài khoản (FARMER) ===
         composable(BottomNavItem.ACCOUNT.route) {
-            RoleAwareProfileWrapper(navController = navController)
+            RoleAwareProfileWrapper(navController = navController, defaultIsTrader = false)
         }
 
         // === Premium upgrade screen — share cho cả farmer & trader ===
@@ -128,7 +127,7 @@ fun AppNavHost(
         }
 
         composable("trader_profile") {
-            RoleAwareProfileWrapper(navController = navController)
+            RoleAwareProfileWrapper(navController = navController, defaultIsTrader = true)
         }
 
         // Sub-screen của trader_profile (mở qua row "Sổ giao dịch").
@@ -146,10 +145,12 @@ fun AppNavHost(
 @Composable
 fun RoleAwareProfileWrapper(
     navController: NavHostController,
+    defaultIsTrader: Boolean = false,
     profileViewModel: com.giathinh.canlua.ui.viewmodel.ProfileViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
 ) {
     val profile by profileViewModel.profile.collectAsStateWithLifecycle(initialValue = null)
-    if (profile?.role == "TRADER") {
+    val isTrader = profile?.let { it.role == "TRADER" } ?: defaultIsTrader
+    if (isTrader) {
         TraderProfileScreen(navController = navController)
     } else {
         FarmerProfileScreen(navController = navController)

@@ -1091,5 +1091,26 @@
     <string name="nav_map_row_subtitle">View GPS procurement locations on the map</string>
     <string name="card_created_toast">Weighing slip created</string>
 
+    <!-- Motion, Feedback & Polish -->
+    <string name="toast_dismiss_a11y">%1$s. Double tap to dismiss.</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_undo_trash">Restore</string>
+    <string name="auth_toggle_password_show">Show password</string>
+    <string name="auth_toggle_password_hide">Hide password</string>
+    <string name="profile_setup_name_required">Please enter your full or display name</string>
+    <string name="profile_setup_saving">Saving profile…</string>
+    <string name="sync_backup_title">Cloud data backup</string>
+    <string name="sync_backup_status_success">Database backed up safely to the cloud.</string>
+    <string name="sync_backup_status_error">Backup failed: %1$s</string>
+    <string name="sync_backup_status_in_progress">Packaging and uploading data to the cloud…</string>
+    <string name="sync_backup_status_idle">Create a compressed backup of your database in the cloud in case you switch devices.</string>
+    <string name="sync_backup_last_time">Last backup: %1$s</string>
+    <string name="sync_backup_btn_action">Back up to cloud now</string>
+    <string name="feedback_error_send_failed">Could not send feedback. Check your connection and try again.</string>
+    <string name="premium_billing_unavailable">Google Play Billing is not available right now. Please try again later.</string>
+    <string name="deleted_cards_restored_toast">Restored slip %1$s</string>
+    <string name="deleted_cards_purged_toast">Permanently deleted weigh slip</string>
+    <string name="card_detail_pdf_exporting">Generating PDF weigh slip…</string>
+
 </resources>
 

@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.isUnspecified
 import androidx.core.view.WindowCompat
 import com.giathinh.canlua.data.model.AppThemeMode
 import com.giathinh.canlua.data.model.FontScale
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.motion.rememberIsReducedMotion
 import com.giathinh.canlua.ui.util.LocalFontScaleFactor
 
 private val LightColorSchemeNoDynamic = lightColorScheme(
@@ -126,10 +128,12 @@ fun CanLuaTheme(
     }
 
     val scaledTypography = Typography.scale(fontScale.scale)
+    val isReducedMotion = rememberIsReducedMotion()
 
     CompositionLocalProvider(
         LocalFontScaleFactor provides fontScale.scale,
         LocalAppThemeMode provides appThemeMode,
+        LocalReducedMotion provides isReducedMotion,
     ) {
         MaterialTheme(
             colorScheme = baseColorScheme,

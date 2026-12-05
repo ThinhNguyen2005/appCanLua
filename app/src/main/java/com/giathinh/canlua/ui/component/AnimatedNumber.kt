@@ -1,8 +1,9 @@
 package com.giathinh.canlua.ui.component
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,15 +18,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-
-private const val ANIMATION_DURATION_MS = 150
+import androidx.compose.ui.unit.IntOffset
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 
 /**
  * Animated number with vertical slide transition.
  * Increasing values slide up from below; decreasing values slide down from above.
- *
- * Use for live-updating weight/money displays where each digit change should feel
- * tactile, like a physical counter rolling.
  */
 @Composable
 fun AnimatedNumber(
@@ -38,22 +37,43 @@ fun AnimatedNumber(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    if (reducedMotion) {
+        Text(
+            text = formatter(value),
+            modifier = modifier,
+            style = style,
+            color = color,
+            fontWeight = fontWeight,
+            maxLines = maxLines,
+            overflow = overflow,
+        )
+        return
+    }
     AnimatedContent(
         targetState = value,
         modifier = modifier,
         transitionSpec = {
-            val goingUp = targetState > initialState
-            val enter = slideInVertically(
-                animationSpec = tween(ANIMATION_DURATION_MS, easing = FastOutLinearInEasing),
-            ) { height -> if (goingUp) height else -height } + fadeIn(
-                animationSpec = tween(ANIMATION_DURATION_MS, easing = FastOutLinearInEasing),
-            )
-            val exit = slideOutVertically(
-                animationSpec = tween(ANIMATION_DURATION_MS, easing = FastOutLinearInEasing),
-            ) { height -> if (goingUp) -height else height } + fadeOut(
-                animationSpec = tween(ANIMATION_DURATION_MS, easing = FastOutLinearInEasing),
-            )
-            enter.togetherWith(exit).using(SizeTransform(clip = false))
+            if (targetState == initialState) {
+                EnterTransition.None.togetherWith(ExitTransition.None)
+            } else {
+                val goingUp = targetState > initialState
+                val specInt = tween<IntOffset>(
+                    durationMillis = AppMotion.DURATION_SHORT_MS,
+                    easing = AppMotion.EasingStandard
+                )
+                val specAlpha = tween<Float>(
+                    durationMillis = AppMotion.DURATION_SHORT_MS,
+                    easing = AppMotion.EasingStandard
+                )
+                val enter = slideInVertically(animationSpec = specInt) { height ->
+                    if (goingUp) height else -height
+                } + fadeIn(animationSpec = specAlpha)
+                val exit = slideOutVertically(animationSpec = specInt) { height ->
+                    if (goingUp) -height else height
+                } + fadeOut(animationSpec = specAlpha)
+                enter.togetherWith(exit).using(SizeTransform(clip = false))
+            }
         },
         label = "animated_number",
     ) { current ->
@@ -82,22 +102,43 @@ fun AnimatedNumber(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    if (reducedMotion) {
+        Text(
+            text = formatter(value),
+            modifier = modifier,
+            style = style,
+            color = color,
+            fontWeight = fontWeight,
+            maxLines = maxLines,
+            overflow = overflow,
+        )
+        return
+    }
     AnimatedContent(
         targetState = value,
         modifier = modifier,
         transitionSpec = {
-            val goingUp = targetState > initialState
-            val enter = slideInVertically(
-                animationSpec = tween(ANIMATION_DURATION_MS, easing = FastOutLinearInEasing),
-            ) { height -> if (goingUp) height else -height } + fadeIn(
-                animationSpec = tween(ANIMATION_DURATION_MS, easing = FastOutLinearInEasing),
-            )
-            val exit = slideOutVertically(
-                animationSpec = tween(ANIMATION_DURATION_MS, easing = FastOutLinearInEasing),
-            ) { height -> if (goingUp) -height else height } + fadeOut(
-                animationSpec = tween(ANIMATION_DURATION_MS, easing = FastOutLinearInEasing),
-            )
-            enter.togetherWith(exit).using(SizeTransform(clip = false))
+            if (targetState == initialState) {
+                EnterTransition.None.togetherWith(ExitTransition.None)
+            } else {
+                val goingUp = targetState > initialState
+                val specInt = tween<IntOffset>(
+                    durationMillis = AppMotion.DURATION_SHORT_MS,
+                    easing = AppMotion.EasingStandard
+                )
+                val specAlpha = tween<Float>(
+                    durationMillis = AppMotion.DURATION_SHORT_MS,
+                    easing = AppMotion.EasingStandard
+                )
+                val enter = slideInVertically(animationSpec = specInt) { height ->
+                    if (goingUp) height else -height
+                } + fadeIn(animationSpec = specAlpha)
+                val exit = slideOutVertically(animationSpec = specInt) { height ->
+                    if (goingUp) -height else height
+                } + fadeOut(animationSpec = specAlpha)
+                enter.togetherWith(exit).using(SizeTransform(clip = false))
+            }
         },
         label = "animated_number_int",
     ) { current ->

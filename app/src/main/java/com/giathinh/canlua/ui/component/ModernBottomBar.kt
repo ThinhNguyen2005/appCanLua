@@ -5,7 +5,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.giathinh.canlua.ui.motion.AppMotion
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.util.HapticUtil
 
@@ -124,19 +125,24 @@ fun ModernBottomBar(
                 val slotWidthPx = constraints.maxWidth.toFloat() / totalSlots
                 val slotWidth = with(density) { slotWidthPx.toDp() }
 
+                val reducedMotion = LocalReducedMotion.current
                 val indicatorOffset = remember {
                     Animatable(targetSlot * slotWidthPx)
                 }
 
-                LaunchedEffect(targetSlot, slotWidthPx) {
+                LaunchedEffect(targetSlot, slotWidthPx, reducedMotion) {
                     val targetOffset = targetSlot * slotWidthPx
-                    indicatorOffset.animateTo(
-                        targetValue = targetOffset,
-                        animationSpec = spring(
-                            dampingRatio = 0.82f,
-                            stiffness = 420f
+                    if (reducedMotion) {
+                        indicatorOffset.snapTo(targetOffset)
+                    } else {
+                        indicatorOffset.animateTo(
+                            targetValue = targetOffset,
+                            animationSpec = spring(
+                                dampingRatio = 0.82f,
+                                stiffness = 420f
+                            )
                         )
-                    )
+                    }
                 }
 
                 Box(
@@ -285,18 +291,16 @@ private fun ModernBottomTabItem(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val reducedMotion = LocalReducedMotion.current
     val selectionProgress by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.85f,
-            stiffness = 380f
-        ),
+        animationSpec = AppMotion.interactiveSpring(reducedMotion),
         label = "tabSelectionProgress"
     )
 
     val activeColor by animateColorAsState(
         targetValue = if (isSelected) AppColors.GreenPrimary else AppColors.TextSecondary,
-        animationSpec = tween(200),
+        animationSpec = AppMotion.standardTween(AppMotion.DURATION_SHORT_MS, reducedMotion),
         label = "tabActiveColor"
     )
 

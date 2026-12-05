@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.giathinh.canlua.R
+import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.theme.AppDimensions
 
@@ -46,15 +47,20 @@ import com.giathinh.canlua.ui.theme.AppDimensions
  */
 @Composable
 fun AppSplashScreen() {
-    val pulse by rememberInfiniteTransition(label = "splash_pulse").animateFloat(
-        initialValue = 0.75f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "icon_alpha"
-    )
+    val reducedMotion = LocalReducedMotion.current
+    val pulse = if (reducedMotion) {
+        1f
+    } else {
+        rememberInfiniteTransition(label = "splash_pulse").animateFloat(
+            initialValue = 0.8f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "icon_alpha"
+        ).value
+    }
 
     Box(
         modifier = Modifier
