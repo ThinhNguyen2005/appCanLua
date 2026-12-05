@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -52,6 +54,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
@@ -59,6 +62,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
@@ -94,25 +98,35 @@ import com.giathinh.canlua.data.firestore.FirestoreRicePrice
 import com.giathinh.canlua.ui.component.market.MarketSkeleton
 import com.giathinh.canlua.ui.component.market.BidEditorSheet
 import com.giathinh.canlua.ui.component.market.MarketSkeletonList
+import com.giathinh.canlua.ads.AdPlacementPolicy
+import com.giathinh.canlua.ads.InterstitialTrigger
+import com.giathinh.canlua.ads.LocalInterstitialAdManager
 import com.giathinh.canlua.ads.NativeAdUiState
+import com.giathinh.canlua.ui.component.market.MarketPriceFilterBar
+import com.giathinh.canlua.ui.component.market.MarketPriceFilterSheet
 import com.giathinh.canlua.ui.component.market.NativeAdCard
+import com.giathinh.canlua.ui.component.market.NativeAdStyle
 import com.giathinh.canlua.ui.component.market.NewsSection
-import com.giathinh.canlua.ui.component.market.PriceTrendChart
 import com.giathinh.canlua.ui.component.market.RicePriceCard
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.util.BottomBarVisibility
 import com.giathinh.canlua.ui.util.isScrollingUp
+import com.giathinh.canlua.ui.viewmodel.MarketPriceRange
+import com.giathinh.canlua.ui.viewmodel.MarketPriceSort
 import com.giathinh.canlua.ui.viewmodel.MarketViewModel
 import com.giathinh.canlua.ui.viewmodel.NewsViewModel
 import com.giathinh.canlua.ui.viewmodel.ProfileViewModel
 import com.giathinh.canlua.ui.viewmodel.TraderBidsViewModel
 import com.giathinh.canlua.util.PremiumState
 import com.giathinh.canlua.util.TrackScreenRender
+import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun MarketScreen() {
+fun MarketScreen(
+    onUpgradeClick: () -> Unit = {}
+) {
     TrackScreenRender("market")
     val viewModel: MarketViewModel = hiltViewModel()
     val newsViewModel: NewsViewModel = hiltViewModel()
@@ -139,7 +153,8 @@ fun MarketScreen() {
                 viewModel = viewModel,
                 newsViewModel = newsViewModel,
                 profileViewModel = profileViewModel,
-                bidsViewModel = bidsViewModel
+                bidsViewModel = bidsViewModel,
+                onUpgradeClick = onUpgradeClick
             )
         }
     }
@@ -151,15 +166,14 @@ fun MarketScreenContent(
     viewModel: MarketViewModel,
     newsViewModel: NewsViewModel,
     profileViewModel: ProfileViewModel,
-    bidsViewModel: TraderBidsViewModel
+    bidsViewModel: TraderBidsViewModel,
+    onUpgradeClick: () -> Unit = {}
 ) {
     val prices by viewModel.prices.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val refreshError by viewModel.refreshError.collectAsStateWithLifecycle()
-    val selectedVariety by viewModel.selectedVariety.collectAsStateWithLifecycle()
-    val timeRangeDays by viewModel.timeRangeDays.collectAsStateWithLifecycle()
-    val history by viewModel.history.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val filterOptions by viewModel.filterOptions.collectAsStateWithLifecycle()
     
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     val activePage by remember { derivedStateOf { pagerState.currentPage } }
@@ -178,17 +192,21 @@ fun MarketScreenContent(
     val isTrader = profile?.role == "TRADER"
     val isPremium by PremiumState.isPremium.collectAsStateWithLifecycle()
     val nativeAdState by viewModel.nativeAdState.collectAsStateWithLifecycle()
+    val pricesNativeAdState by viewModel.pricesNativeAdState.collectAsStateWithLifecycle()
     val myBids by bidsViewModel.myBids.collectAsStateWithLifecycle()
     val bidUiState by bidsViewModel.uiState.collectAsStateWithLifecycle()
+    val screenContext = LocalContext.current
+    val interstitialAdManager = LocalInterstitialAdManager.current
 
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-    )
     val editorSheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
+    val priceFilterSheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    var showPriceFilterSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -238,6 +256,11 @@ fun MarketScreenContent(
             bidsViewModel.clearMessage()
             showEditor = false
             editingBid = null
+            interstitialAdManager?.maybeShow(
+                context = screenContext,
+                trigger = InterstitialTrigger.TRADER_BID_PUBLISHED,
+                isTrader = true
+            )
         }
         bidUiState.errorMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -317,9 +340,13 @@ fun MarketScreenContent(
             }
             val onSelectTopic = remember { newsViewModel::selectTopic }
             val onDismissError = remember { newsViewModel::clearError }
-            val onRefreshPrices = remember { { viewModel.refreshFromSupabase() } }
+            val onRefreshPrices = remember {
+                {
+                    viewModel.refreshFromSupabase()
+                    viewModel.loadPricesNativeAd(forceReload = true)
+                }
+            }
             val onSelectTrend = remember { viewModel::setTrendFilter }
-            val onSelectVariety = remember { viewModel::selectVariety }
             val onFilterVariety = remember { viewModel::setVarietyFilter }
             val onClearFilters = remember { viewModel::clearFilters }
             val onEditBid = remember {
@@ -355,48 +382,53 @@ fun MarketScreenContent(
                         prices = prices,
                         isLoading = isLoading,
                         filter = filter,
+                        filterOptions = filterOptions,
                         isTrader = isTrader,
+                        isPremium = isPremium,
+                        pricesNativeAdState = pricesNativeAdState,
                         myBids = myBids,
                         bottomPadding = bottomContentPadding,
                         onRefresh = onRefreshPrices,
                         onSelectTrend = onSelectTrend,
-                        onSelectVariety = onSelectVariety,
                         onFilterVariety = onFilterVariety,
+                        onOpenFilterSheet = { showPriceFilterSheet = true },
+                        onClearPriceRange = { viewModel.setPriceRangeFilter(MarketPriceRange.ALL) },
+                        onClearSort = { viewModel.setPriceSort(MarketPriceSort.DEFAULT) },
+                        onClearRiceType = { viewModel.setRiceTypeFilter(null) },
+                        onClearRegion = { viewModel.setRegionFilter(null) },
                         onClearFilters = onClearFilters,
                         onEditBid = onEditBid,
-                        onDeleteBid = onDeleteBid
+                        onDeleteBid = onDeleteBid,
+                        onOpenBidEditor = {
+                            editingBid = null
+                            showEditor = true
+                        },
+                        onUpgrade = onUpgradeClick
                     )
                 }
             }
         }
     }
 
-    if (selectedVariety != null) {
+    if (showPriceFilterSheet) {
         ModalBottomSheet(
-            onDismissRequest = { viewModel.selectVariety(null) },
-            sheetState = sheetState,
+            onDismissRequest = { showPriceFilterSheet = false },
+            sheetState = priceFilterSheetState,
             containerColor = AppColors.Surface,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                Text(
-                    text = selectedVariety ?: "",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = AppColors.TextPrimary,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 16.dp)
-                )
-                PriceTrendChart(
-                    points = history,
-                    timeRangeDays = timeRangeDays,
-                    onTimeRangeChange = { viewModel.setTimeRange(it) }
-                )
-            }
+            MarketPriceFilterSheet(
+                filter = filter,
+                filterOptions = filterOptions,
+                resultCount = prices.size,
+                onSelectSort = viewModel::setPriceSort,
+                onSelectPriceRange = viewModel::setPriceRangeFilter,
+                onSelectRiceType = viewModel::setRiceTypeFilter,
+                onSelectRegion = viewModel::setRegionFilter,
+                onSelectTrend = viewModel::setTrendFilter,
+                onClearAll = viewModel::clearFilters,
+                onDismiss = { showPriceFilterSheet = false }
+            )
         }
     }
 
@@ -562,7 +594,8 @@ private fun NewsPage(
                 item(key = "native_ad") {
                     NativeAdCard(
                         nativeAd = nativeAdState.nativeAd,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = NativeAdStyle.NOTIFICATION_STRIP
                     )
                 }
             }
@@ -591,17 +624,36 @@ private fun PricesPage(
     prices: List<com.giathinh.canlua.data.model.RicePrice>,
     isLoading: Boolean,
     filter: com.giathinh.canlua.ui.viewmodel.MarketFilter,
+    filterOptions: com.giathinh.canlua.ui.viewmodel.MarketFilterOptions,
     isTrader: Boolean,
+    isPremium: Boolean,
+    pricesNativeAdState: NativeAdUiState,
     myBids: List<FirestoreRicePrice>,
     bottomPadding: androidx.compose.ui.unit.Dp,
     onRefresh: () -> Unit,
     onSelectTrend: (String?) -> Unit,
-    onSelectVariety: (String?) -> Unit,
     onFilterVariety: (String?) -> Unit = {},
+    onOpenFilterSheet: () -> Unit = {},
+    onClearPriceRange: () -> Unit = {},
+    onClearSort: () -> Unit = {},
+    onClearRiceType: () -> Unit = {},
+    onClearRegion: () -> Unit = {},
     onClearFilters: () -> Unit = {},
     onEditBid: (FirestoreRicePrice) -> Unit,
-    onDeleteBid: (String) -> Unit
+    onDeleteBid: (String) -> Unit,
+    onOpenBidEditor: () -> Unit = {},
+    onUpgrade: () -> Unit = {}
 ) {
+    var noticeDismissed by remember { mutableStateOf(false) }
+    val loadedPriceAd = (pricesNativeAdState as? NativeAdUiState.Success)?.nativeAd
+    val priceAdAnchorIndex = remember(prices.size, isPremium, isTrader, loadedPriceAd) {
+        AdPlacementPolicy.computePricesAdAnchorIndex(
+            priceCount = prices.size,
+            isPremium = isPremium,
+            isTrader = isTrader,
+            hasLoadedAd = loadedPriceAd != null
+        )
+    }
     val pullState = rememberPullToRefreshState()
     PullToRefreshBox(
         modifier = Modifier.fillMaxSize(),
@@ -620,6 +672,17 @@ private fun PricesPage(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!noticeDismissed) {
+                roleMarketNoticeItem(
+                    isTrader = isTrader,
+                    isPremium = isPremium,
+                    hasBids = myBids.isNotEmpty(),
+                    risingCount = prices.count { it.trend == "UP" },
+                    onAction = if (isTrader && myBids.isEmpty()) onOpenBidEditor else onUpgrade,
+                    onDismiss = { noticeDismissed = true }
+                )
+            }
+
             if (isTrader && myBids.isNotEmpty()) {
                 val isOffline = myBids.any { it.isFromCache }
                 item {
@@ -638,11 +701,33 @@ private fun PricesPage(
                 }
             }
 
-            item {
+            item(key = "market_price_filter_bar") {
+                MarketPriceFilterBar(
+                    filter = filter,
+                    quickVarieties = filterOptions.quickVarieties,
+                    onSearchQueryChange = onFilterVariety,
+                    onSelectQuickVariety = { variety ->
+                        val next = if (filter.variety.equals(variety, ignoreCase = true)) {
+                            null
+                        } else {
+                            variety
+                        }
+                        onFilterVariety(next)
+                    },
+                    onOpenFilterSheet = onOpenFilterSheet,
+                    onClearPriceRange = onClearPriceRange,
+                    onClearSort = onClearSort,
+                    onClearRiceType = onClearRiceType,
+                    onClearRegion = onClearRegion,
+                    onClearAll = onClearFilters
+                )
+            }
+
+            item(key = "market_trend_chips") {
                 FilterChipsRow(
                     selectedTrend = filter.trend,
                     onSelectTrend = onSelectTrend,
-                    hasActiveFilter = filter.trend != null || filter.variety != null,
+                    hasActiveFilter = filter.hasActiveFilters,
                     onClearFilters = onClearFilters
                 )
             }
@@ -659,24 +744,171 @@ private fun PricesPage(
             } else if (prices.isEmpty()) {
                 item {
                     MarketPricesEmptyState(
-                        isFiltered = filter.trend != null || filter.variety != null,
+                        isFiltered = filter.hasActiveFilters,
                         onClearFilters = onClearFilters,
                         onRefresh = onRefresh
                     )
                 }
             } else {
-                items(prices, key = { it.id }) { price ->
-                    RicePriceCard(
-                        price = price,
-                        onClick = { onSelectVariety(price.variety) },
-                        modifier = Modifier.animateItem()
-                    )
-                }
+                ricePriceCardsWithOptionalAd(
+                    prices = prices,
+                    adAnchorIndex = priceAdAnchorIndex,
+                    loadedPriceAd = loadedPriceAd
+                )
             }
 
             item {
                 FooterNote()
                 Spacer(Modifier.height(80.dp))
+            }
+        }
+    }
+}
+
+private fun LazyListScope.roleMarketNoticeItem(
+    isTrader: Boolean,
+    isPremium: Boolean,
+    hasBids: Boolean,
+    risingCount: Int,
+    onAction: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val shouldShowBanner = !isTrader || !hasBids || !isPremium
+    if (!shouldShowBanner) return
+    item(key = "role_market_notice") {
+        RoleMarketNoticeBanner(
+            isTrader = isTrader,
+            isPremium = isPremium,
+            hasBids = hasBids,
+            risingCount = risingCount,
+            onAction = onAction,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+private fun LazyListScope.ricePriceCardsWithOptionalAd(
+    prices: List<com.giathinh.canlua.data.model.RicePrice>,
+    adAnchorIndex: Int?,
+    loadedPriceAd: NativeAd?
+) {
+    val priceSlices = if (adAnchorIndex != null) {
+        listOf(
+            prices.subList(0, adAnchorIndex + 1),
+            prices.subList(adAnchorIndex + 1, prices.size)
+        )
+    } else {
+        listOf(prices)
+    }
+    priceSlices.forEachIndexed { sliceIndex, slice ->
+        if (slice.isNotEmpty()) {
+            items(slice, key = { it.id }) { price ->
+                RicePriceCard(
+                    price = price,
+                    modifier = Modifier.animateItem()
+                )
+            }
+        }
+        if (sliceIndex == 0 && adAnchorIndex != null && loadedPriceAd != null) {
+            item(key = "prices_notification_ad") {
+                NativeAdCard(
+                    nativeAd = loadedPriceAd,
+                    modifier = Modifier.animateItem(),
+                    style = NativeAdStyle.NOTIFICATION_STRIP
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleMarketNoticeBanner(
+    isTrader: Boolean,
+    isPremium: Boolean,
+    hasBids: Boolean,
+    risingCount: Int,
+    onAction: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val containerColor = if (isTrader) AppColors.WeightSurface else AppColors.GreenSurface
+    val borderColor = if (isTrader) AppColors.GoldAccent.copy(alpha = 0.45f) else AppColors.GreenPrimary.copy(alpha = 0.25f)
+    val accentColor = if (isTrader) AppColors.GoldDark else AppColors.GreenPrimary
+    val titleText = when {
+        isTrader && !hasBids -> stringResource(R.string.market_notice_trader_post_bid_title)
+        isTrader -> stringResource(R.string.market_notice_trader_bids_active)
+        risingCount > 0 -> stringResource(R.string.market_notice_farmer_rising, risingCount)
+        else -> stringResource(R.string.market_notice_farmer_tip)
+    }
+    val descText = if (isTrader && !hasBids) stringResource(R.string.market_notice_trader_post_bid_desc) else null
+    val ctaLabel = when {
+        isTrader && !hasBids -> stringResource(R.string.market_notice_trader_post_bid_cta)
+        !isPremium -> stringResource(R.string.market_notice_premium_cta)
+        else -> null
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.PriceChange,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = titleText,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AppColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (descText != null) {
+                    Text(
+                        text = descText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppColors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (ctaLabel != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = accentColor,
+                    modifier = Modifier.clickable(onClick = onAction)
+                ) {
+                    Text(
+                        text = ctaLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isTrader) Color.White else AppColors.OnGreenPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.market_notice_dismiss),
+                    tint = AppColors.TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }

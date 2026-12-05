@@ -91,6 +91,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.giathinh.canlua.R
 import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.ui.component.market.NativeAdCard
+import com.giathinh.canlua.ui.component.market.NativeAdStyle
 import com.giathinh.canlua.ui.theme.AppColors
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
 import com.giathinh.canlua.ui.util.AiMarkdownText
@@ -390,7 +391,10 @@ private fun AiChatMessageList(
         if (adAnchorIndex != null && loadedAd != null) {
             if (messages.isEmpty()) {
                 item(key = "ai_chat_native_ad") {
-                    NativeAdCard(nativeAd = loadedAd)
+                    NativeAdCard(
+                        nativeAd = loadedAd,
+                        style = NativeAdStyle.NOTIFICATION_STRIP
+                    )
                 }
             } else {
                 val splitAt = (adAnchorIndex + 1).coerceAtMost(messages.size)
@@ -401,7 +405,10 @@ private fun AiChatMessageList(
                     )
                 }
                 item(key = "ai_chat_native_ad") {
-                    NativeAdCard(nativeAd = loadedAd)
+                    NativeAdCard(
+                        nativeAd = loadedAd,
+                        style = NativeAdStyle.NOTIFICATION_STRIP
+                    )
                 }
                 items(messages.drop(splitAt), key = { it.id }) { msg ->
                     MessageBubble(
@@ -578,46 +585,49 @@ private fun ChatErrorBanner(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.errorContainer)
-            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Outlined.Info,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.size(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer
-            )
-            if (showUpgrade) {
-                TextButton(
-                    onClick = onUpgrade,
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.premium_banner_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                }
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (showUpgrade) {
+            Spacer(Modifier.size(6.dp))
+            androidx.compose.material3.Surface(
+                onClick = onUpgrade,
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.12f)
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_chat_upgrade_short),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
             }
         }
         IconButton(
             onClick = onDismiss,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(44.dp)
         ) {
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = stringResource(R.string.ai_chat_action_close),
                 tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
     }

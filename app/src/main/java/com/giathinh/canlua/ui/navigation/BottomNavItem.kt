@@ -64,7 +64,6 @@ data class BottomNavItem(
             SCALE,           // Cân Lúa — reuse CardListScreen ở trader mode
             MARKET,          // Thị Trường — reuse MarketScreen + FAB đăng giá cho trader
             AI_CHAT,         // Hỏi đáp AI — reuse AiChatScreen, audience đã route theo profile.role
-            TRADER_MAP,
             TRADER_PROFILE
         )
     }

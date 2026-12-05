@@ -1050,6 +1050,46 @@
     <string name="create_card_optional_filled_count">已填写 %1$d 项</string>
     <string name="create_card_cccd_counter">%1$d/12 位数字</string>
 
+    <!-- Behavior-driven Ads & Role Notices -->
+    <string name="ad_icon_content_desc">广告图标</string>
+    <string name="market_notice_trader_post_bid_title">发布您的收购报价</string>
+    <string name="market_notice_trader_post_bid_desc">更新今日稻谷收购价，方便附近农户联系出售。</string>
+    <string name="market_notice_trader_post_bid_cta">发布报价</string>
+    <string name="market_notice_trader_bids_active">您的收购报价展示中 · 升级 Premium 畅享无广告</string>
+    <string name="market_notice_farmer_rising">今日有 %1$d 个水稻品种价格呈上涨趋势</string>
+    <string name="market_notice_farmer_tip">下拉刷新查看今日最新稻谷收购价格</string>
+    <string name="market_notice_premium_cta">升级</string>
+    <string name="market_notice_dismiss">隐藏提示</string>
+    <string name="trader_tx_unpaid_notice">还有 %1$d 张未结清凭证 — 点击筛选待结清</string>
+    <string name="ai_chat_upgrade_short">升级</string>
+
+    <!-- Market Price Search & Dependent Filters -->
+    <string name="market_search_variety_placeholder">快速搜索稻谷品种 (ST25, OM18...)</string>
+    <string name="market_search_clear">清除搜索词</string>
+    <string name="market_filter_button">筛选</string>
+    <string name="market_filter_button_count">筛选 (%1$d)</string>
+    <string name="market_filter_sheet_title">筛选稻谷价格</string>
+    <string name="market_filter_section_sort">按价格排序</string>
+    <string name="market_filter_section_price_range">价格区间 (đ/kg)</string>
+    <string name="market_filter_section_rice_type">稻谷 / 大米类型</string>
+    <string name="market_filter_section_region">地区</string>
+    <string name="market_filter_section_trend">价格趋势</string>
+    <string name="market_filter_sort_default">默认</string>
+    <string name="market_filter_sort_price_desc">价格从高到低</string>
+    <string name="market_filter_sort_price_asc">价格从低到高</string>
+    <string name="market_filter_price_all">全部价位</string>
+    <string name="market_filter_price_under_7000">低于 7,000</string>
+    <string name="market_filter_price_7000_8500">7,000 – 8,500</string>
+    <string name="market_filter_price_8500_10000">8,500 – 10,000</string>
+    <string name="market_filter_price_over_10000">高于 10,000</string>
+    <string name="market_filter_apply_count">查看 %1$d 条结果</string>
+    <string name="market_filter_range_with_count">%1$s (%2$d)</string>
+
+    <!-- Compact Bottom Nav & Quick Add -->
+    <string name="nav_add_card">新建称重单</string>
+    <string name="nav_map_row_subtitle">在地图上查看收购点 GPS 坐标</string>
+    <string name="card_created_toast">已创建新称重单</string>
+
     <!-- Motion, Feedback & Polish -->
     <string name="toast_dismiss_a11y">%1$s。双击以关闭通知。</string>
     <string name="action_retry">重试</string>

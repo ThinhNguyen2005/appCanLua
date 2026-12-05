@@ -1048,6 +1048,46 @@
     <string name="create_card_optional_filled_count">បានបំពេញ %1$d មុខ</string>
     <string name="create_card_cccd_counter">%1$d/12 ខ្ទង់</string>
 
+    <!-- Behavior-driven Ads & Role Notices -->
+    <string name="ad_icon_content_desc">រូបតំណាងពាណិជ្ជកម្ម</string>
+    <string name="market_notice_trader_post_bid_title">បង្ហោះតម្លៃទិញស្រូវរបស់អ្នក</string>
+    <string name="market_notice_trader_post_bid_desc">ធ្វើបច្ចុប្បន្នភាពតម្លៃថ្ងៃនេះ ដើម្បីឱ្យកសិករនៅជិតងាយស្រួលទាក់ទងលក់ស្រូវ។</string>
+    <string name="market_notice_trader_post_bid_cta">បង្ហោះតម្លៃ</string>
+    <string name="market_notice_trader_bids_active">តម្លៃទិញរបស់អ្នកកំពុងបង្ហាញ · ដកពាណិជ្ជកម្មជាមួយ Premium</string>
+    <string name="market_notice_farmer_rising">ពូជស្រូវ %1$d កំពុងមាននិន្នាការឡើងថ្លៃថ្ងៃនេះ</string>
+    <string name="market_notice_farmer_tip">ទាញចុះក្រោមដើម្បីធ្វើបច្ចុប្បន្នភាពតម្លៃស្រូវថ្មីបំផុតថ្ងៃនេះ</string>
+    <string name="market_notice_premium_cta">ដំឡើង</string>
+    <string name="market_notice_dismiss">លាក់ការជូនដំណឹង</string>
+    <string name="trader_tx_unpaid_notice">នៅសល់ %1$d ប័ណ្ណមិនទាន់ទូទាត់គ្រប់ — ចុចដើម្បីត្រងប័ណ្ណជំពាក់</string>
+    <string name="ai_chat_upgrade_short">ដំឡើង</string>
+
+    <!-- Market Price Search & Dependent Filters -->
+    <string name="market_search_variety_placeholder">ស្វែងរកពូជស្រូវរហ័ស (ST25, OM18...)</string>
+    <string name="market_search_clear">លុបពាក្យស្វែងរក</string>
+    <string name="market_filter_button">តម្រង</string>
+    <string name="market_filter_button_count">តម្រង (%1$d)</string>
+    <string name="market_filter_sheet_title">ត្រងតម្លៃស្រូវអង្ករ</string>
+    <string name="market_filter_section_sort">តម្រៀបតាមតម្លៃ</string>
+    <string name="market_filter_section_price_range">កម្រិតតម្លៃ (đ/kg)</string>
+    <string name="market_filter_section_rice_type">ប្រភេទស្រូវ / អង្ករ</string>
+    <string name="market_filter_section_region">តំបន់</string>
+    <string name="market_filter_section_trend">និន្នាការតម្លៃ</string>
+    <string name="market_filter_sort_default">លំនាំដើម</string>
+    <string name="market_filter_sort_price_desc">ខ្ពស់ → ទាប</string>
+    <string name="market_filter_sort_price_asc">ទាប → ខ្ពស់</string>
+    <string name="market_filter_price_all">គ្រប់កម្រិតតម្លៃ</string>
+    <string name="market_filter_price_under_7000">ក្រោម 7.000</string>
+    <string name="market_filter_price_7000_8500">7.000 – 8.500</string>
+    <string name="market_filter_price_8500_10000">8.500 – 10.000</string>
+    <string name="market_filter_price_over_10000">លើស 10.000</string>
+    <string name="market_filter_apply_count">មើល %1$d លទ្ធផល</string>
+    <string name="market_filter_range_with_count">%1$s (%2$d)</string>
+
+    <!-- Compact Bottom Nav & Quick Add -->
+    <string name="nav_add_card">បង្កើតប័ណ្ណថ្លឹងថ្មី</string>
+    <string name="nav_map_row_subtitle">មើលទីតាំង GPS កន្លែងទិញស្រូវនៅលើផែនទី</string>
+    <string name="card_created_toast">បានបង្កើតប័ណ្ណថ្លឹងថ្មី</string>
+
     <!-- Motion, Feedback & Polish -->
     <string name="toast_dismiss_a11y">%1$s។ ប៉ះពីរដងដើម្បីបិទការជូនដំណឹង។</string>
     <string name="action_retry">សាកល្បងម្ដងទៀត</string>

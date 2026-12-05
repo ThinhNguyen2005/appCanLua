@@ -86,7 +86,10 @@ import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.navigation.navigateSingleTop
 import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
+import com.giathinh.canlua.ads.InterstitialTrigger
+import com.giathinh.canlua.ads.LocalInterstitialAdManager
 import com.giathinh.canlua.ui.viewmodel.CardDetailViewModel
+import com.giathinh.canlua.ui.viewmodel.ProfileViewModel
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.CancellationException
@@ -104,10 +107,13 @@ import com.giathinh.canlua.ui.util.rememberScrollDirectionState
 @Composable
 fun CardDetailScreen(
     cardId: Long,
-    navController: NavController
+    navController: NavController,
+    profileViewModel: ProfileViewModel = hiltViewModel()
 ) {
     com.giathinh.canlua.util.TrackScreenRender("card_detail")
     val viewModel: CardDetailViewModel = hiltViewModel()
+    val profileState by profileViewModel.profile.collectAsStateWithLifecycle(initialValue = null)
+    val isTrader = profileState?.role == "TRADER"
 
     // Kích hoạt load dữ liệu ban đầu ngay lập tức ở ngoài wrapper để tránh deadlock.
     LaunchedEffect(cardId) {
@@ -117,7 +123,8 @@ fun CardDetailScreen(
     CardDetailScreenContent(
         cardId = cardId,
         navController = navController,
-        viewModel = viewModel
+        viewModel = viewModel,
+        isTrader = isTrader
     )
 }
 
@@ -126,7 +133,8 @@ fun CardDetailScreen(
 fun CardDetailScreenContent(
     cardId: Long,
     navController: NavController,
-    viewModel: CardDetailViewModel
+    viewModel: CardDetailViewModel,
+    isTrader: Boolean = false
 ) {
     val currentCard by viewModel.currentCard.collectAsStateWithLifecycle()
     val weightEntries by viewModel.weightEntries.collectAsStateWithLifecycle()
@@ -149,6 +157,7 @@ fun CardDetailScreenContent(
     val context = LocalContext.current
     val resources = LocalResources.current
     val appToast = LocalAppToast.current
+    val interstitialAdManager = LocalInterstitialAdManager.current
     val scope = rememberCoroutineScope()
 
     val locationUpdatingMsg = stringResource(R.string.card_detail_updating_location)
@@ -780,6 +789,11 @@ fun CardDetailScreenContent(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.toggleCardLock(card.id)
                         appToast.success(lockedSuccessMsg)
+                        interstitialAdManager?.maybeShow(
+                            context = context,
+                            trigger = InterstitialTrigger.CARD_LOCKED_OR_COMPLETED,
+                            isTrader = isTrader
+                        )
                     }
                 }
             )

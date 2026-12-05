@@ -50,9 +50,9 @@ class MarketViewModelTest {
     private val sdkStateFlow = MutableStateFlow<MobileAdsSdkState>(MobileAdsSdkState.NotInitialized)
     private val pricesFlow = MutableStateFlow(
         listOf(
-            RicePrice("1", "ST25", 8_200.0, 8_600.0, 8_400.0, "Sóc Trăng", 1_000L, trend = "UP"),
-            RicePrice("2", "OM18", 7_500.0, 7_900.0, 7_700.0, "Cần Thơ", 1_000L, trend = "STABLE"),
-            RicePrice("3", "IR50404", 6_400.0, 6_800.0, 6_600.0, "An Giang", 1_000L, trend = "DOWN")
+            RicePrice("1", "ST25", 8_200.0, 8_600.0, 8_400.0, "Sóc Trăng", 1_000L, trend = "UP", riceType = "lúa Khô"),
+            RicePrice("2", "OM18", 7_500.0, 7_900.0, 7_700.0, "Cần Thơ", 1_000L, trend = "STABLE", riceType = "lúa ướt"),
+            RicePrice("3", "IR50404", 6_400.0, 6_800.0, 6_600.0, "An Giang", 1_000L, trend = "DOWN", riceType = "lúa ướt")
         )
     )
 
@@ -64,6 +64,7 @@ class MarketViewModelTest {
         coEvery { marketRepository.seedMockDataIfEmpty() } returns Unit
         coEvery { marketRepository.refreshFromSupabase(any()) } returns Result.success(Unit)
         every { nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET) } returns MutableStateFlow(NativeAdUiState.Idle)
+        every { nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET_PRICES) } returns MutableStateFlow(NativeAdUiState.Idle)
         every { adConsentManager.canRequestAds } returns canRequestAdsFlow
         every { adConsentManager.sdkState } returns sdkStateFlow
         every { context.getString(R.string.market_connection_error) } returns "Lỗi kết nối"
@@ -179,9 +180,100 @@ class MarketViewModelTest {
         sdkStateFlow.value = MobileAdsSdkState.Ready
         advanceUntilIdle()
         verify(exactly = 1) { nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET, false) }
+        verify(exactly = 1) { nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET_PRICES, false) }
 
         setPremium(true)
         advanceUntilIdle()
         verify(atLeast = 2) { nativeAdLoaderManager.destroyAllAds() }
+    }
+
+    @Test
+    fun `quick search matches Vietnamese varieties without diacritics as well as riceType and region`() = runTest(testDispatcher) {
+        pricesFlow.value = pricesFlow.value + RicePrice(
+            id = "4",
+            variety = "Đài Thơm 8",
+            priceMin = 7_600.0,
+            priceMax = 8_000.0,
+            priceAvg7d = 7_800.0,
+            region = "Đồng Tháp",
+            updatedAt = 1_000L,
+            trend = "UP",
+            riceType = "lúa Khô"
+        )
+        val vm = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.prices.collect() }
+        advanceUntilIdle()
+
+        vm.setVarietyFilter("dai thom")
+        advanceUntilIdle()
+        assertEquals(listOf("Đài Thơm 8"), vm.prices.value.map { it.variety })
+
+        vm.setVarietyFilter("can tho")
+        advanceUntilIdle()
+        assertEquals(listOf("OM18"), vm.prices.value.map { it.variety })
+
+        vm.setVarietyFilter("lua uot")
+        advanceUntilIdle()
+        assertEquals(listOf("OM18", "IR50404"), vm.prices.value.map { it.variety })
+    }
+
+    @Test
+    fun `price range and price sorting filter and order rice prices accurately`() = runTest(testDispatcher) {
+        pricesFlow.value = pricesFlow.value + RicePrice(
+            id = "4",
+            variety = "Gạo ST25 Đặc Biệt",
+            priceMin = 11_000.0,
+            priceMax = 12_000.0,
+            priceAvg7d = 11_500.0,
+            region = "Sóc Trăng",
+            updatedAt = 1_000L,
+            trend = "UP",
+            riceType = "gạo"
+        )
+        val vm = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.prices.collect() }
+        advanceUntilIdle()
+
+        vm.setPriceRangeFilter(MarketPriceRange.UNDER_7000)
+        advanceUntilIdle()
+        assertEquals(listOf("IR50404"), vm.prices.value.map { it.variety })
+
+        vm.setPriceRangeFilter(MarketPriceRange.OVER_10000)
+        advanceUntilIdle()
+        assertEquals(listOf("Gạo ST25 Đặc Biệt"), vm.prices.value.map { it.variety })
+
+        vm.setPriceRangeFilter(MarketPriceRange.FROM_7000_TO_8500)
+        vm.setPriceSort(MarketPriceSort.PRICE_ASC)
+        advanceUntilIdle()
+        assertEquals(listOf("OM18", "ST25"), vm.prices.value.map { it.variety })
+
+        vm.setPriceSort(MarketPriceSort.PRICE_DESC)
+        advanceUntilIdle()
+        assertEquals(listOf("ST25", "OM18"), vm.prices.value.map { it.variety })
+    }
+
+    @Test
+    fun `dependent filter options narrow dynamically and stale region selection is pruned`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.prices.collect() }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.filterOptions.collect() }
+        advanceUntilIdle()
+
+        assertEquals(listOf("An Giang", "Cần Thơ", "Sóc Trăng"), vm.filterOptions.value.regions)
+        assertEquals(listOf("lúa Khô", "lúa ướt"), vm.filterOptions.value.riceTypes)
+
+        vm.setRegionFilter("An Giang")
+        advanceUntilIdle()
+        assertEquals(listOf("IR50404"), vm.prices.value.map { it.variety })
+
+        // Switching riceType to "lúa Khô" makes region "An Giang" invalid -> pruned automatically
+        vm.setRiceTypeFilter("lúa Khô")
+        advanceUntilIdle()
+        assertNull(vm.filter.value.region)
+        assertEquals(listOf("ST25"), vm.prices.value.map { it.variety })
+        assertEquals(listOf("Sóc Trăng"), vm.filterOptions.value.regions)
+        assertEquals(listOf("ST25"), vm.filterOptions.value.quickVarieties)
+        assertEquals(0, vm.filterOptions.value.priceRangeCounts[MarketPriceRange.UNDER_7000])
+        assertEquals(1, vm.filterOptions.value.priceRangeCounts[MarketPriceRange.FROM_7000_TO_8500])
     }
 }

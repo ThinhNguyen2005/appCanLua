@@ -8,6 +8,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -20,36 +21,37 @@ import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdView
 
 /**
- * Thẻ quảng cáo tự nhiên (AdMob NativeAdCard) chính thức — hiển thị asset từ NativeAd thật.
+ * Thẻ quảng cáo tự nhiên (AdMob NativeAdCard) hỗ trợ 3 biến thể mật độ:
+ *  - [NativeAdStyle.STANDARD]: card đầy đủ (Tab Tôi).
+ *  - [NativeAdStyle.FEED_INLINE]: card ngang gọn xen kẽ danh sách phiếu cân & sổ giao dịch.
+ *  - [NativeAdStyle.NOTIFICATION_STRIP]: dải thông báo mảnh (~72dp) cho Thị trường, Bảng giá & AI Chat.
  *
- * Tuân thủ nghiêm ngặt:
- *  - Giữ nhận diện thương hiệu app: CardBg, bo tròn 16dp, viền gold nhẹ phân biệt với NewsCard.
- *  - Chỉ hiển thị nội dung từ assets của Google NativeAd: headline, body, advertiser, icon/media, callToAction.
- *  - Phân biệt rõ ràng với NewsCard qua badge "Quảng cáo" và nút Call To Action riêng.
- *  - KHÔNG gắn Modifier.clickable hay onClick tự viết lên toàn card.
- *  - NativeAdView / Google Mobile Ads SDK tự động đăng ký và xử lý clicks và ghi nhận impressions.
+ * Tuân thủ nghiêm ngặt chính sách GMA SDK: KHÔNG gắn Modifier.clickable tự viết lên card.
  */
 @Composable
 fun NativeAdCard(
     nativeAd: NativeAd,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    style: NativeAdStyle = NativeAdStyle.STANDARD
 ) {
     val cardBg = AppColors.CardBg
     val textPrimary = AppColors.TextPrimary
     val textSecondary = AppColors.TextSecondary
     val greenPrimary = AppColors.GreenPrimary
+    val onGreenPrimary = AppColors.OnGreenPrimary
     val goldAccent = AppColors.GoldAccent
     val density = LocalDensity.current.density
 
     val cardBgArgb = cardBg.toArgb()
     val goldStrokeArgb = goldAccent.copy(alpha = 0.35f).toArgb()
     val greenPrimaryArgb = greenPrimary.toArgb()
+    val onGreenPrimaryArgb = onGreenPrimary.toArgb()
+    val cornerDp = if (style == NativeAdStyle.NOTIFICATION_STRIP) 14f else 16f
 
-    // Remember GradientDrawables across unrelated recompositions; only rebuild on theme/density changes.
-    val backgroundDrawable = remember(cardBgArgb, goldStrokeArgb, density) {
+    val backgroundDrawable = remember(cardBgArgb, goldStrokeArgb, density, cornerDp) {
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 16f * density
+            cornerRadius = cornerDp * density
             setColor(cardBgArgb)
             setStroke((1 * density).toInt(), goldStrokeArgb)
         }
@@ -62,36 +64,45 @@ fun NativeAdCard(
         }
     }
 
-    AndroidView(
-        modifier = modifier.fillMaxWidth(),
-        factory = { context ->
-            LayoutInflater.from(context).inflate(R.layout.view_native_ad, null, false)
-        },
-        update = { rootView ->
-            val adView = rootView as? NativeAdView ?: return@AndroidView
-            val tvHeadline = adView.findViewById<TextView>(R.id.ad_headline)
-            val tvAdvertiser = adView.findViewById<TextView>(R.id.ad_advertiser)
-            val tvBody = adView.findViewById<TextView>(R.id.ad_body)
-            val tvPrice = adView.findViewById<TextView>(R.id.ad_price)
-            val btnCta = adView.findViewById<Button>(R.id.ad_call_to_action)
+    val layoutRes = when (style) {
+        NativeAdStyle.STANDARD -> R.layout.view_native_ad
+        NativeAdStyle.FEED_INLINE -> R.layout.view_native_ad_feed
+        NativeAdStyle.NOTIFICATION_STRIP -> R.layout.view_native_ad_strip
+    }
 
-            if (adView.background !== backgroundDrawable) {
-                adView.background = backgroundDrawable
-            }
-            if (btnCta != null && btnCta.background !== ctaDrawable) {
-                btnCta.background = ctaDrawable
-            }
+    key(style) {
+        AndroidView(
+            modifier = modifier.fillMaxWidth(),
+            factory = { context ->
+                LayoutInflater.from(context).inflate(layoutRes, null, false)
+            },
+            update = { rootView ->
+                val adView = rootView as? NativeAdView ?: return@AndroidView
+                val tvHeadline = adView.findViewById<TextView>(R.id.ad_headline)
+                val tvAdvertiser = adView.findViewById<TextView>(R.id.ad_advertiser)
+                val tvBody = adView.findViewById<TextView>(R.id.ad_body)
+                val tvPrice = adView.findViewById<TextView>(R.id.ad_price)
+                val btnCta = adView.findViewById<Button>(R.id.ad_call_to_action)
 
-            tvHeadline?.setTextColor(textPrimary.toArgb())
-            tvBody?.setTextColor(textSecondary.toArgb())
-            tvAdvertiser?.setTextColor(greenPrimaryArgb)
-            tvPrice?.setTextColor(goldAccent.toArgb())
+                if (adView.background !== backgroundDrawable) {
+                    adView.background = backgroundDrawable
+                }
+                if (btnCta != null && btnCta.background !== ctaDrawable) {
+                    btnCta.background = ctaDrawable
+                }
 
-            if (adView.tag !== nativeAd) {
-                bindNativeAd(adView, nativeAd)
+                tvHeadline?.setTextColor(textPrimary.toArgb())
+                tvBody?.setTextColor(textSecondary.toArgb())
+                tvAdvertiser?.setTextColor(greenPrimaryArgb)
+                tvPrice?.setTextColor(goldAccent.toArgb())
+                btnCta?.setTextColor(onGreenPrimaryArgb)
+
+                if (adView.tag !== nativeAd) {
+                    bindNativeAd(adView, nativeAd, style)
+                }
             }
-        }
-    )
+        )
+    }
 }
 
 private fun TextView?.bindOptionalText(value: String?) {
@@ -104,7 +115,11 @@ private fun TextView?.bindOptionalText(value: String?) {
     }
 }
 
-private fun bindNativeAd(adView: NativeAdView, nativeAd: NativeAd) {
+private fun bindNativeAd(
+    adView: NativeAdView,
+    nativeAd: NativeAd,
+    style: NativeAdStyle
+) {
     val ivIcon = adView.findViewById<ImageView>(R.id.ad_app_icon)
     val tvHeadline = adView.findViewById<TextView>(R.id.ad_headline)
     val tvAdvertiser = adView.findViewById<TextView>(R.id.ad_advertiser)
@@ -114,7 +129,6 @@ private fun bindNativeAd(adView: NativeAdView, nativeAd: NativeAd) {
     val btnCta = adView.findViewById<Button>(R.id.ad_call_to_action)
     val mediaView = adView.findViewById<MediaView>(R.id.ad_media)
 
-    // Đăng ký các view thành phần với NativeAdView
     adView.headlineView = tvHeadline
     adView.bodyView = tvBody
     adView.callToActionView = btnCta
@@ -124,7 +138,16 @@ private fun bindNativeAd(adView: NativeAdView, nativeAd: NativeAd) {
     adView.storeView = tvStore
 
     tvHeadline?.text = nativeAd.headline
-    tvBody.bindOptionalText(nativeAd.body)
+
+    val advertiser = nativeAd.advertiser ?: nativeAd.store
+    if (style == NativeAdStyle.NOTIFICATION_STRIP) {
+        val stripSummary = nativeAd.body?.takeIf { it.isNotBlank() } ?: advertiser
+        tvBody.bindOptionalText(stripSummary)
+        tvAdvertiser?.visibility = View.GONE
+    } else {
+        tvBody.bindOptionalText(nativeAd.body)
+        tvAdvertiser.bindOptionalText(advertiser)
+    }
 
     val icon = nativeAd.icon
     if (icon?.drawable != null) {
@@ -134,23 +157,17 @@ private fun bindNativeAd(adView: NativeAdView, nativeAd: NativeAd) {
         ivIcon?.visibility = View.GONE
     }
 
-    val advertiser = nativeAd.advertiser ?: nativeAd.store
-    tvAdvertiser.bindOptionalText(advertiser)
     tvPrice.bindOptionalText(nativeAd.price)
     tvStore.bindOptionalText(nativeAd.store?.takeUnless { it == advertiser })
     btnCta.bindOptionalText(nativeAd.callToAction)
 
-    val mediaContent = nativeAd.mediaContent
-    val hasMedia = mediaContent.hasVideoContent || mediaContent.mainImage != null
     if (mediaView != null) {
+        val mediaContent = nativeAd.mediaContent
+        val hasMedia = mediaContent.hasVideoContent || mediaContent.mainImage != null
         mediaView.visibility = if (hasMedia) View.VISIBLE else View.GONE
-        // Next-Gen SDK yêu cầu đăng ký NativeAd với MediaView
         adView.registerNativeAd(nativeAd, mediaView)
     } else {
-        android.util.Log.w(
-            "NativeAdCard",
-            "MediaView (R.id.ad_media) is null in layout; cannot register native ad"
-        )
+        adView.registerNativeAd(nativeAd, null)
     }
     adView.tag = nativeAd
 }

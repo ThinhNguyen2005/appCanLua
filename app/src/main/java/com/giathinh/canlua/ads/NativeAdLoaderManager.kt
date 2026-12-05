@@ -18,8 +18,11 @@ import javax.inject.Singleton
 /** Các vị trí hiển thị Native Ad tách biệt slot để tránh dùng chung 1 NativeAd trên nhiều view. */
 enum class NativeAdPlacement {
     MARKET,
+    MARKET_PRICES,
+    CARD_LIST,
     AI_CHAT,
     PROFILE,
+    TRADER_TRANSACTIONS,
 }
 
 sealed interface NativeAdUiState {

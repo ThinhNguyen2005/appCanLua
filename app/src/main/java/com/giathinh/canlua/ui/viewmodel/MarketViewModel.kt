@@ -29,12 +29,6 @@ import com.giathinh.canlua.ads.NativeAdPlacement
 import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.util.PremiumState
 
-data class MarketFilter(
-    val variety: String? = null,    // null = tất cả
-    val region: String? = null,
-    val trend: String? = null       // UP / DOWN / STABLE
-)
-
 /** Điều kiện hiển thị ad tổng hợp từ Premium/Consent/SDK state. */
 data class AdsEligibility(
     val eligible: Boolean,
@@ -53,6 +47,9 @@ class MarketViewModel @Inject constructor(
     val nativeAdState: StateFlow<NativeAdUiState> =
         nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET)
 
+    val pricesNativeAdState: StateFlow<NativeAdUiState> =
+        nativeAdLoaderManager.adStateFor(NativeAdPlacement.MARKET_PRICES)
+
     private val _selectedVariety = MutableStateFlow<String?>(null)
     private val _timeRangeDays = MutableStateFlow(7)
     private val _isLoading = MutableStateFlow(true)
@@ -70,15 +67,19 @@ class MarketViewModel @Inject constructor(
 
     /** Sau khi apply filter */
     val prices: StateFlow<List<RicePrice>> = combine(allPrices, _filter) { all, filter ->
-        all.filter { p ->
-            (filter.variety == null || p.variety.contains(filter.variety, ignoreCase = true)) &&
-                (filter.region == null || p.region.contains(filter.region, ignoreCase = true)) &&
-                (filter.trend == null || p.trend == filter.trend)
-        }
+        applyMarketFilter(all, filter)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
+    )
+
+    val filterOptions: StateFlow<MarketFilterOptions> = combine(allPrices, _filter) { all, filter ->
+        computeDependentFilterOptions(all, filter)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = MarketFilterOptions()
     )
 
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -129,6 +130,7 @@ class MarketViewModel @Inject constructor(
                 }
                 if (eligibility.eligible) {
                     nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET)
+                    nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET_PRICES)
                 }
             }
         }
@@ -188,11 +190,53 @@ class MarketViewModel @Inject constructor(
     }
 
     fun setTrendFilter(trend: String?) {
-        _filter.value = _filter.value.copy(trend = trend)
+        _filter.value = pruneStaleDependentFilters(_filter.value.copy(trend = trend))
     }
 
     fun setVarietyFilter(variety: String?) {
-        _filter.value = _filter.value.copy(variety = variety)
+        _filter.value = _filter.value.copy(variety = variety?.takeIf { it.isNotBlank() })
+    }
+
+    fun setRegionFilter(region: String?) {
+        _filter.value = pruneStaleDependentFilters(_filter.value.copy(region = region))
+    }
+
+    fun setRiceTypeFilter(riceType: String?) {
+        _filter.value = pruneStaleDependentFilters(_filter.value.copy(riceType = riceType))
+    }
+
+    fun setPriceRangeFilter(range: MarketPriceRange) {
+        _filter.value = pruneStaleDependentFilters(_filter.value.copy(priceRange = range))
+    }
+
+    fun setPriceSort(sort: MarketPriceSort) {
+        _filter.value = _filter.value.copy(sort = sort)
+    }
+
+    private fun pruneStaleDependentFilters(candidate: MarketFilter): MarketFilter {
+        val currentAll = allPrices.value
+        if (currentAll.isEmpty()) return candidate
+
+        var adjusted = candidate
+        if (adjusted.region != null) {
+            val availableRegions = applyMarketFilter(
+                all = currentAll,
+                filter = adjusted.copy(region = null, variety = null)
+            )
+            if (availableRegions.none { it.region.equals(adjusted.region, ignoreCase = true) }) {
+                adjusted = adjusted.copy(region = null)
+            }
+        }
+        if (adjusted.riceType != null) {
+            val availableTypes = applyMarketFilter(
+                all = currentAll,
+                filter = adjusted.copy(riceType = null, variety = null)
+            )
+            if (availableTypes.none { it.riceType.equals(adjusted.riceType, ignoreCase = true) }) {
+                adjusted = adjusted.copy(riceType = null)
+            }
+        }
+        return adjusted
     }
 
     fun clearFilters() {
@@ -203,7 +247,12 @@ class MarketViewModel @Inject constructor(
         nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET, forceReload)
     }
 
+    fun loadPricesNativeAd(forceReload: Boolean = false) {
+        nativeAdLoaderManager.loadAd(NativeAdPlacement.MARKET_PRICES, forceReload)
+    }
+
     override fun onCleared() {
         nativeAdLoaderManager.destroyAd(NativeAdPlacement.MARKET)
+        nativeAdLoaderManager.destroyAd(NativeAdPlacement.MARKET_PRICES)
     }
 }

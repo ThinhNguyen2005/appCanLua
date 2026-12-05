@@ -1051,6 +1051,46 @@
     <string name="create_card_optional_filled_count">ໃສ່ແລ້ວ %1$d ລາຍການ</string>
     <string name="create_card_cccd_counter">%1$d/12 ຕົວເລກ</string>
 
+    <!-- Behavior-driven Ads & Role Notices -->
+    <string name="ad_icon_content_desc">ໄອຄອນໂຄສະນາ</string>
+    <string name="market_notice_trader_post_bid_title">ປະກາດລາຄາຮັບຊື້ຂອງທ່ານ</string>
+    <string name="market_notice_trader_post_bid_desc">ອັບເດດລາຄາເຂົ້າມື້ນີ້ ເພື່ອໃຫ້ຊາວກະສິກອນໃກ້ຄຽງຕິດຕໍ່ຂາຍໄດ້ງ່າຍ.</string>
+    <string name="market_notice_trader_post_bid_cta">ປະກາດລາຄາ</string>
+    <string name="market_notice_trader_bids_active">ລາຄາຮັບຊື້ຂອງທ່ານກຳລັງສະແດງ · ປິດໂຄສະນາດ້ວຍ Premium</string>
+    <string name="market_notice_farmer_rising">ແນວພັນເຂົ້າ %1$d ຊະນິດກຳລັງປັບລາຄາຂຶ້ນມື້ນີ້</string>
+    <string name="market_notice_farmer_tip">ດຶງລົງເພື່ອອັບເດດລາຄາເຂົ້າຫຼ້າສຸດມື້ນີ້</string>
+    <string name="market_notice_premium_cta">ອັບເກຣດ</string>
+    <string name="market_notice_dismiss">ເຊື່ອງການແຈ້ງເຕືອນ</string>
+    <string name="trader_tx_unpaid_notice">ຍັງເຫຼືອ %1$d ໃບບິນທີ່ຍັງຊຳລະບໍ່ຄົບ — ແຕະເພື່ອກັ່ນຕອງໃບຄ້າງຊຳລະ</string>
+    <string name="ai_chat_upgrade_short">ອັບເກຣດ</string>
+
+    <!-- Market Price Search & Dependent Filters -->
+    <string name="market_search_variety_placeholder">ຄົ້ນຫາແນວພັນເຂົ້າດ່ວນ (ST25, OM18...)</string>
+    <string name="market_search_clear">ລ້າງຄຳຄົ້ນຫາ</string>
+    <string name="market_filter_button">ກອງ</string>
+    <string name="market_filter_button_count">ກອງ (%1$d)</string>
+    <string name="market_filter_sheet_title">ກອງຕາຕະລາງລາຄາເຂົ້າ</string>
+    <string name="market_filter_section_sort">ຈັດຮຽງຕາມລາຄາ</string>
+    <string name="market_filter_section_price_range">ລະດັບລາຄາ (đ/kg)</string>
+    <string name="market_filter_section_rice_type">ປະເພດເຂົ້າ / ເຂົ້າສານ</string>
+    <string name="market_filter_section_region">ພາກພື້ນ</string>
+    <string name="market_filter_section_trend">ທ່າອ່ຽງລາຄາ</string>
+    <string name="market_filter_sort_default">ຄ່າເລີ່ມຕົ້ນ</string>
+    <string name="market_filter_sort_price_desc">ສູງ → ຕ່ຳ</string>
+    <string name="market_filter_sort_price_asc">ຕ່ຳ → ສູງ</string>
+    <string name="market_filter_price_all">ທຸກລະດັບລາຄາ</string>
+    <string name="market_filter_price_under_7000">ຕ່ຳກວ່າ 7.000</string>
+    <string name="market_filter_price_7000_8500">7.000 – 8.500</string>
+    <string name="market_filter_price_8500_10000">8.500 – 10.000</string>
+    <string name="market_filter_price_over_10000">ຫຼາຍກວ່າ 10.000</string>
+    <string name="market_filter_apply_count">ເບິ່ງ %1$d ຜົນໄດ້ຮັບ</string>
+    <string name="market_filter_range_with_count">%1$s (%2$d)</string>
+
+    <!-- Compact Bottom Nav & Quick Add -->
+    <string name="nav_add_card">ສ້າງໃບບິນຊັ່ງໃໝ່</string>
+    <string name="nav_map_row_subtitle">ເບິ່ງພິກັດ GPS ຈຸດຮັບຊື້ເທິງແຜນທີ່</string>
+    <string name="card_created_toast">ສ້າງໃບບິນຊັ່ງໃໝ່ແລ້ວ</string>
+
     <!-- Motion, Feedback & Polish -->
     <string name="toast_dismiss_a11y">%1$s. ແຕະສອງເທື່ອເພື່ອປິດການແຈ້ງເຕືອນ.</string>
     <string name="action_retry">ລອງໃໝ່</string>

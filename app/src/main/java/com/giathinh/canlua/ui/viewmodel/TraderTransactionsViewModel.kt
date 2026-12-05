@@ -2,9 +2,15 @@ package com.giathinh.canlua.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.giathinh.canlua.ads.AdConsentManager
+import com.giathinh.canlua.ads.MobileAdsSdkState
+import com.giathinh.canlua.ads.NativeAdLoaderManager
+import com.giathinh.canlua.ads.NativeAdPlacement
+import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.data.firestore.FirestoreCard
 import com.giathinh.canlua.data.firestore.FirestoreTransaction
 import com.giathinh.canlua.repository.FirestoreRepository
+import com.giathinh.canlua.util.PremiumState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,9 +18,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import javax.inject.Inject
 
@@ -67,8 +75,41 @@ data class TraderTransactionsUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class TraderTransactionsViewModel @Inject constructor(
-    private val firestoreRepository: FirestoreRepository
+    private val firestoreRepository: FirestoreRepository,
+    private val nativeAdLoaderManager: NativeAdLoaderManager,
+    private val adConsentManager: AdConsentManager
 ) : ViewModel() {
+
+    val nativeAdState: StateFlow<NativeAdUiState> =
+        nativeAdLoaderManager.adStateFor(NativeAdPlacement.TRADER_TRANSACTIONS)
+
+    init {
+        observeAdRequirements()
+    }
+
+    private fun observeAdRequirements() {
+        viewModelScope.launch {
+            combine(
+                PremiumState.isPremium,
+                adConsentManager.canRequestAds,
+                adConsentManager.sdkState
+            ) { isPremium, canRequest, sdkState ->
+                AdsEligibility(
+                    eligible = !isPremium && canRequest && sdkState is MobileAdsSdkState.Ready,
+                    adRemoved = isPremium || !canRequest
+                )
+            }
+                .distinctUntilChanged()
+                .collect { eligibility ->
+                    if (eligibility.adRemoved) {
+                        nativeAdLoaderManager.destroyAllAds()
+                    }
+                    if (eligibility.eligible) {
+                        nativeAdLoaderManager.loadAd(NativeAdPlacement.TRADER_TRANSACTIONS)
+                    }
+                }
+        }
+    }
 
     private val _filter = MutableStateFlow(TransactionFilter.ALL)
     val filter: StateFlow<TransactionFilter> = _filter.asStateFlow()
@@ -122,6 +163,10 @@ class TraderTransactionsViewModel @Inject constructor(
 
     fun setFilter(filter: TransactionFilter) {
         _filter.value = filter
+    }
+
+    override fun onCleared() {
+        nativeAdLoaderManager.destroyAd(NativeAdPlacement.TRADER_TRANSACTIONS)
     }
 
     private fun applyFilter(

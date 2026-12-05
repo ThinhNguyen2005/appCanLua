@@ -2,6 +2,7 @@ package com.giathinh.canlua.ui.screen.trader
 
 import com.giathinh.canlua.R
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,11 +40,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,7 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.giathinh.canlua.ads.AdPlacementPolicy
+import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.ui.component.DefaultSkeleton
+import com.giathinh.canlua.ui.component.market.NativeAdCard
+import com.giathinh.canlua.ui.component.market.NativeAdStyle
 import com.giathinh.canlua.ui.motion.AppMotion
 import com.giathinh.canlua.ui.motion.LocalReducedMotion
 import com.giathinh.canlua.ui.navigation.navigateSingleTop
@@ -69,7 +76,9 @@ import com.giathinh.canlua.ui.viewmodel.TraderTransactionsUiState
 import com.giathinh.canlua.ui.viewmodel.TraderTransactionsViewModel
 import com.giathinh.canlua.ui.viewmodel.TransactionFilter
 import com.giathinh.canlua.util.HapticUtil
+import com.giathinh.canlua.util.PremiumState
 import com.giathinh.canlua.util.TrackScreenRender
+import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -102,6 +111,8 @@ fun TraderTransactionsScreenContent(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val isPremium by PremiumState.isPremium.collectAsStateWithLifecycle()
+    val nativeAdState by viewModel.nativeAdState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Scaffold(
@@ -159,10 +170,16 @@ fun TraderTransactionsScreenContent(
                     else -> TransactionContent(
                         state = state,
                         filter = filter,
+                        isPremium = isPremium,
+                        loadedFeedAd = (nativeAdState as? NativeAdUiState.Success)?.nativeAd,
                         onFilterChange = viewModel::setFilter,
                         onCardClick = { cardId ->
                             HapticUtil.tick(context)
                             navController.navigateSingleTop("card_detail/$cardId")
+                        },
+                        onUpgrade = {
+                            HapticUtil.tick(context)
+                            navController.navigateSingleTop("premium")
                         }
                     )
                 }
@@ -177,9 +194,20 @@ fun TraderTransactionsScreenContent(
 private fun TransactionContent(
     state: TraderTransactionsUiState,
     filter: TransactionFilter,
+    isPremium: Boolean,
+    loadedFeedAd: NativeAd?,
     onFilterChange: (TransactionFilter) -> Unit,
-    onCardClick: (String) -> Unit
+    onCardClick: (String) -> Unit,
+    onUpgrade: () -> Unit
 ) {
+    val adAnchorIndex = remember(state.items.size, isPremium, loadedFeedAd) {
+        AdPlacementPolicy.computeTraderTransactionsAdAnchorIndex(
+            itemCount = state.items.size,
+            isPremium = isPremium,
+            hasLoadedAd = loadedFeedAd != null
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -187,6 +215,16 @@ private fun TransactionContent(
     ) {
         item { HeaderTitle(state.totalCards) }
         item { StatsHeroCard(state) }
+        if (state.unpaidCount > 0) {
+            item(key = "trader_ledger_notice") {
+                TraderLedgerNoticeBanner(
+                    unpaidCount = state.unpaidCount,
+                    isPremium = isPremium,
+                    onFilterUnpaid = { onFilterChange(TransactionFilter.UNPAID) },
+                    onUpgrade = onUpgrade
+                )
+            }
+        }
         item {
             FilterRow(
                 selected = filter,
@@ -197,16 +235,93 @@ private fun TransactionContent(
         if (state.items.isEmpty()) {
             item { FilteredEmptyState() }
         } else {
-            items(state.items, key = { it.card.id }) { item ->
-                Box(modifier = Modifier.animateItem()) {
-                    TransactionRow(
-                        item = item,
-                        onClick = { onCardClick(item.card.id) }
-                    )
+            val slices = if (adAnchorIndex != null) {
+                listOf(
+                    state.items.subList(0, adAnchorIndex + 1),
+                    state.items.subList(adAnchorIndex + 1, state.items.size)
+                )
+            } else {
+                listOf(state.items)
+            }
+            slices.forEachIndexed { sliceIndex, slice ->
+                if (slice.isNotEmpty()) {
+                    items(slice, key = { it.card.id }) { item ->
+                        Box(modifier = Modifier.animateItem()) {
+                            TransactionRow(
+                                item = item,
+                                onClick = { onCardClick(item.card.id) }
+                            )
+                        }
+                    }
+                }
+                if (sliceIndex == 0 && adAnchorIndex != null && loadedFeedAd != null) {
+                    item(key = "trader_tx_feed_ad") {
+                        NativeAdCard(
+                            nativeAd = loadedFeedAd,
+                            modifier = Modifier.animateItem(),
+                            style = NativeAdStyle.FEED_INLINE
+                        )
+                    }
                 }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun TraderLedgerNoticeBanner(
+    unpaidCount: Int,
+    isPremium: Boolean,
+    onFilterUnpaid: () -> Unit,
+    onUpgrade: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = AppColors.WeightSurface,
+        border = BorderStroke(1.dp, AppColors.GoldAccent.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onFilterUnpaid)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.WarningAmber,
+                contentDescription = null,
+                tint = AppColors.GoldDark,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = stringResource(R.string.trader_tx_unpaid_notice, unpaidCount),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = AppColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (!isPremium) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = AppColors.GoldDark,
+                    modifier = Modifier.clickable(onClick = onUpgrade)
+                ) {
+                    Text(
+                        text = stringResource(R.string.market_notice_premium_cta),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

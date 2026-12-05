@@ -341,6 +341,39 @@ class NativeAdLogicTest {
         }
     }
 
+    @Test
+    fun `new card list, market prices, and trader transactions placements load and clear independently`() {
+        val provider = eligibleProvider()
+        val bridge = FakeBridge()
+        val manager = NativeAdLoaderManager(provider, bridge)
+        val pricesAd: NativeAd = mockk(relaxed = true)
+        val traderTxAd: NativeAd = mockk(relaxed = true)
+
+        manager.loadAd(NativeAdPlacement.CARD_LIST)
+        bridge.callbacks[0].onNativeAdLoaded(mockNativeAd)
+        manager.loadAd(NativeAdPlacement.MARKET_PRICES)
+        bridge.callbacks[1].onNativeAdLoaded(pricesAd)
+        manager.loadAd(NativeAdPlacement.TRADER_TRANSACTIONS)
+        bridge.callbacks[2].onNativeAdLoaded(traderTxAd)
+
+        assertTrue(manager.adStateFor(NativeAdPlacement.CARD_LIST).value is NativeAdUiState.Success)
+        assertTrue(manager.adStateFor(NativeAdPlacement.MARKET_PRICES).value is NativeAdUiState.Success)
+        assertTrue(manager.adStateFor(NativeAdPlacement.TRADER_TRANSACTIONS).value is NativeAdUiState.Success)
+
+        manager.destroyAd(NativeAdPlacement.MARKET_PRICES)
+        verify(exactly = 1) { pricesAd.destroy() }
+        verify(exactly = 0) { mockNativeAd.destroy() }
+        verify(exactly = 0) { traderTxAd.destroy() }
+        assertEquals(NativeAdUiState.Idle, manager.adStateFor(NativeAdPlacement.MARKET_PRICES).value)
+
+        manager.destroyAllAds()
+        verify(exactly = 1) { mockNativeAd.destroy() }
+        verify(exactly = 1) { traderTxAd.destroy() }
+        NativeAdPlacement.entries.forEach { placement ->
+            assertEquals(NativeAdUiState.Idle, manager.adStateFor(placement).value)
+        }
+    }
+
     private fun loadError(): LoadAdError = mockk<LoadAdError>(relaxed = true) {
         every { message } returns "Simulated no-fill"
         every { code } returns LoadAdError.ErrorCode.NO_FILL

@@ -1,17 +1,28 @@
 package com.giathinh.canlua.ui.viewmodel
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.giathinh.canlua.ads.AdConsentManager
+import com.giathinh.canlua.ads.MobileAdsSdkState
+import com.giathinh.canlua.ads.NativeAdLoaderManager
+import com.giathinh.canlua.ads.NativeAdPlacement
+import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.data.location.LocationProvider
 import com.giathinh.canlua.data.model.Card
 import com.giathinh.canlua.repository.SettingsRepository
 import com.giathinh.canlua.repository.SyncableCardRepository
 import com.giathinh.canlua.repository.WeighDefaults
+import com.giathinh.canlua.util.PremiumState
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -36,6 +47,12 @@ class CardListViewModelTest {
     private val repository = mockk<SyncableCardRepository>(relaxed = true)
     private val settingsRepository = mockk<SettingsRepository>(relaxed = true)
     private val locationProvider = mockk<LocationProvider>(relaxed = true)
+    private val nativeAdLoaderManager = mockk<NativeAdLoaderManager>(relaxed = true)
+    private val adConsentManager = mockk<AdConsentManager>(relaxed = true)
+
+    private val canRequestAdsFlow = MutableStateFlow(false)
+    private val sdkStateFlow = MutableStateFlow<MobileAdsSdkState>(MobileAdsSdkState.NotInitialized)
+    private val createdViewModels = mutableListOf<ViewModel>()
 
     private val card1 = Card(
         id = 1L,
@@ -55,24 +72,41 @@ class CardListViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        setPremium(false)
         every { repository.getAllCards() } returns flowOf(listOf(card1, card2))
         every { repository.getDistinctRiceVarieties() } returns flowOf(listOf("Đài Thơm 8", "ST25"))
         every { repository.getSuggestedRiceVarieties() } returns flowOf(listOf("Đài Thơm 8", "OM18"))
         every { repository.getDistinctSeasons() } returns flowOf(listOf("Đông Xuân 2026", "Hè Thu 2026"))
         every { settingsRepository.getWeighDefaults() } returns WeighDefaults()
+        every { nativeAdLoaderManager.adStateFor(NativeAdPlacement.CARD_LIST) } returns MutableStateFlow(NativeAdUiState.Idle)
+        every { adConsentManager.canRequestAds } returns canRequestAdsFlow
+        every { adConsentManager.sdkState } returns sdkStateFlow
     }
 
     @After
     fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        createdViewModels.clear()
+        setPremium(false)
         Dispatchers.resetMain()
+    }
+
+    private fun setPremium(value: Boolean) {
+        val field = PremiumState::class.java.getDeclaredField("_isPremium")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(PremiumState) as MutableStateFlow<Boolean>
+        flow.value = value
     }
 
     private fun createViewModel(): CardListViewModel {
         return CardListViewModel(
             repository = repository,
             settingsRepository = settingsRepository,
-            locationProvider = locationProvider
-        )
+            locationProvider = locationProvider,
+            nativeAdLoaderManager = nativeAdLoaderManager,
+            adConsentManager = adConsentManager
+        ).also { createdViewModels.add(it) }
     }
 
     @Test
@@ -260,6 +294,24 @@ class CardListViewModelTest {
         assertEquals("Chú 7 Bến Lức", cardSlot.captured.name)
         assertEquals(8500.0, cardSlot.captured.pricePerKg, 0.001)
         assertEquals(5_000_000.0, depositSlot.captured, 0.001)
+    }
+
+    @Test
+    fun `card list ad eligibility loads CARD_LIST slot and destroys ads on Premium upgrade`() = runTest(testDispatcher) {
+        createViewModel()
+        advanceUntilIdle()
+
+        verify(atLeast = 1) { nativeAdLoaderManager.destroyAllAds() }
+        verify(exactly = 0) { nativeAdLoaderManager.loadAd(any(), any()) }
+
+        canRequestAdsFlow.value = true
+        sdkStateFlow.value = MobileAdsSdkState.Ready
+        advanceUntilIdle()
+        verify(exactly = 1) { nativeAdLoaderManager.loadAd(NativeAdPlacement.CARD_LIST, false) }
+
+        setPremium(true)
+        advanceUntilIdle()
+        verify(atLeast = 2) { nativeAdLoaderManager.destroyAllAds() }
     }
 }
 

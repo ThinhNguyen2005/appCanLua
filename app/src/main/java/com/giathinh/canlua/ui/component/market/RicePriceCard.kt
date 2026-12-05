@@ -2,7 +2,6 @@ package com.giathinh.canlua.ui.component.market
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
@@ -30,14 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.giathinh.canlua.R
 import com.giathinh.canlua.data.model.RicePrice
 import com.giathinh.canlua.ui.theme.AppColors
-import com.giathinh.canlua.util.HapticUtil
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -47,15 +43,12 @@ import java.util.concurrent.TimeUnit
  * - Tên giống + badge xu hướng (UP/DOWN/STABLE) ở header
  * - 1 dòng meta: loại sản phẩm · khu vực · cập nhật
  * - 3 cột giá (Thấp/Cao/TB7)
- * - Icon chevron-right ở góc phải, tap để mở chart
  */
 @Composable
 fun RicePriceCard(
     price: RicePrice,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val (trendColor, trendIcon, trendLabel) = when (price.trend) {
         "UP" -> Triple(AppColors.Success, Icons.AutoMirrored.Filled.TrendingUp, stringResource(R.string.market_bid_trend_up))
         "DOWN" -> Triple(AppColors.Error, Icons.AutoMirrored.Filled.TrendingDown, stringResource(R.string.market_bid_trend_down))
@@ -63,12 +56,7 @@ fun RicePriceCard(
     }
 
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable {
-                HapticUtil.tick(context)
-                onClick()
-            },
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = AppColors.CardBg),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -96,13 +84,6 @@ fun RicePriceCard(
                     color = trendColor,
                     icon = trendIcon,
                     label = trendLabel
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = stringResource(R.string.market_card_chart_desc),
-                    tint = AppColors.TextHint,
-                    modifier = Modifier.size(20.dp)
                 )
             }
 
