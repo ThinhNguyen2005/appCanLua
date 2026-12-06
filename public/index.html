@@ -2,23 +2,11 @@
 <html lang="vi">
 <head>
   <script>
-    // =========================================================================
-    // CẤU HÌNH LIÊN KẾT & THÔNG TIN LIÊN HỆ CHÍNH (THAY ĐỔI NHANH TẠI ĐÂY)
-    // =========================================================================
     var APP_CONFIG = {
-      // Đường dẫn tải file APK ứng dụng
       APK_URL: "https://github.com/ThinhNguyen2005/appCanLua/releases/download/update/Can.lua.apk",
-
-      // Email hỗ trợ / liên hệ
       CONTACT_EMAIL: "nguyenthinhk52005@gmail.com",
-
-      // Số điện thoại / Zalo liên hệ (hiển thị)
       CONTACT_PHONE: "0945553902",
-
-      // Link kết nối Zalo
       ZALO_LINK: "https://zalo.me/0945553902",
-
-      // Email hỗ trợ ở phần Footer
       SUPPORT_EMAIL: "support@canluavn.web.app"
     };
   </script>
@@ -26,165 +14,251 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2E7D32">
-  <title>Cân Lúa — App ghi phiếu cân lúa miễn phí cho bà con nông dân</title>
+  <title>Cân Lúa: Sổ cân lúa điện tử cho Nông dân và Thương lái</title>
 
   <link rel="icon" type="image/png" href="favicon.png">
 
-  <!-- SEO -->
-  <meta name="description" content="App Cân Lúa: ghi sổ cân lúa trên điện thoại, không cần mạng, tự trừ bì, quy đổi ẩm, in phiếu, gửi Zalo. Miễn phí cho bà con nông dân và thương lái.">
-  <meta name="keywords" content="cân lúa, app cân lúa, ghi phiếu cân, nông dân, thương lái, trừ bì lúa, độ ẩm lúa, ST25, OM18">
-  <meta name="author" content="GiaThinh CanLua Team">
+  <meta name="description" content="Cân lúa tại ruộng, đọc to từng mã cân bằng giọng nói, tự trừ bì và độ ẩm, tính tiền cọc rõ ràng cho nông dân và thương lái.">
+  <meta name="keywords" content="cân lúa, app cân lúa, phiếu cân lúa, thương lái thu mua lúa, trừ bì lúa, độ ẩm lúa, cân bluetooth, ST25, OM18">
+  <meta name="author" content="GiaThinh CanLua">
 
-  <!-- OG -->
-  <meta property="og:title" content="Cân Lúa — App ghi phiếu cân lúa cho bà con nông dân">
-  <meta property="og:description" content="Ghi sổ cân lúa ngay tại ruộng, không cần mạng. Tự trừ bì, tính ẩm, in phiếu gửi Zalo trong vài giây.">
+  <meta property="og:title" content="Cân Lúa: Cân tại ruộng, ra tiền ngay không cần mạng">
+  <meta property="og:description" content="Đọc to từng mã cân bằng giọng nói, tự trừ bì và độ ẩm, quản lý tiền cọc cho nông dân lẫn thương lái.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://canluavn.web.app">
-  <meta property="og:image" content="https://canluavn.web.app/farmers.png">
+  <meta property="og:url" content="https://canluavn.web.app/">
+  <meta property="og:image" content="https://canluavn.web.app/hero-can-lua.jpg">
 
-  <!-- Fonts: Be Vietnam Pro — dễ đọc dấu tiếng Việt; Outfit — tiêu đề -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
 
   <style>
-    /* ==================================================
-       BIẾN MÀU & TYPOGRAPHY — bám màu hiện tại
-       ================================================== */
     :root {
-      --bg: #FAF9F6;
-      --bg-card: #FFFFFF;
-      --bg-soft: #F3F1EB;
+      --bg: #FFFFFF;
+      --bg-subtle: #F6F7F6;
+      --surface: #FFFFFF;
+      --text: #141F16;
+      --text-muted: #425446;
+      --accent: #2E7D32;
+      --accent-hover: #1B5E20;
+      --accent-soft: #E5F1E6;
+      --on-accent: #FFFFFF;
+      --border: rgba(20, 31, 22, 0.14);
 
-      --green: #2E7D32;
-      --green-dark: #1B5E20;
-      --green-light: #4CAF50;
-
-      --gold: #F9A825;
-      --gold-dark: #F57F17;
-      --gold-soft: #FFF8E1;
-
-      --ink: #1A281E;
-      --ink-2: #3D4A40;
-      --ink-3: #6B7A6E;
-      --line: rgba(46, 125, 50, 0.14);
-
-      --font-head: 'Outfit', 'Be Vietnam Pro', sans-serif;
+      --font-head: 'Outfit', 'Be Vietnam Pro', system-ui, sans-serif;
       --font-body: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
 
-      --r-sm: 10px;
-      --r-md: 16px;
-      --r-lg: 22px;
-
-      --shadow-sm: 0 2px 8px rgba(27, 43, 32, 0.05);
-      --shadow-md: 0 8px 24px rgba(27, 43, 32, 0.08);
-      --shadow-lg: 0 16px 40px rgba(27, 43, 32, 0.10);
+      --r-input: 8px;
+      --r-control: 10px;
+      --r-panel: 16px;
+      --z-header: 40;
     }
 
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root[data-theme="dark"] {
+      --bg: #0E1510;
+      --bg-subtle: #141E17;
+      --surface: #18241C;
+      --text: #EAF2EC;
+      --text-muted: #A3B5A7;
+      --accent: #4CAF50;
+      --accent-hover: #66BB6A;
+      --accent-soft: rgba(76, 175, 80, 0.16);
+      --on-accent: #0B140D;
+      --border: rgba(234, 242, 236, 0.14);
+    }
 
-    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-text-size-adjust: 100%;
+    }
 
     body {
-      background: var(--bg);
-      color: var(--ink);
+      background-color: var(--bg);
+      color: var(--text);
       font-family: var(--font-body);
       font-size: 17px;
-      line-height: 1.7;
+      line-height: 1.6;
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
     }
 
-    img { max-width: 100%; height: auto; display: block; }
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 10px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-weight: 700;
+      padding: 12px 18px;
+      border-radius: var(--r-control);
+      text-decoration: none;
+      z-index: 100;
+    }
+    .skip-link:focus {
+      left: 16px;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+    }
 
     .container {
       width: 100%;
-      max-width: 1100px;
+      max-width: 1200px;
       margin: 0 auto;
       padding: 0 20px;
     }
 
-    /* Cuộn xuất hiện */
     .reveal {
       opacity: 0;
-      transform: translateY(24px);
-      transition: opacity .7s ease, transform .7s ease;
+      transform: translateY(16px);
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .reveal.active { opacity: 1; transform: none; }
+    .reveal.active {
+      opacity: 1;
+      transform: none;
+    }
 
-    /* ==================================================
-       HEADER
-       ================================================== */
-    header {
+    /* HEADER */
+    .site-header {
       position: sticky;
       top: 0;
-      z-index: 50;
-      background: rgba(250, 249, 246, 0.92);
-      backdrop-filter: saturate(180%) blur(14px);
-      -webkit-backdrop-filter: saturate(180%) blur(14px);
-      border-bottom: 1px solid var(--line);
+      z-index: var(--z-header);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
     }
 
-    .nav {
+    .nav-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      height: 64px;
+      gap: 16px;
+      height: 68px;
     }
 
-    .logo {
+    .brand {
       display: inline-flex;
       align-items: center;
       gap: 10px;
       text-decoration: none;
-      color: var(--ink);
+      color: var(--text);
+      min-height: 48px;
+      white-space: nowrap;
     }
-    .logo svg { width: 30px; height: 30px; fill: var(--green); }
-    .logo-text {
+    .brand img {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      object-fit: cover;
+    }
+    .brand-name {
       font-family: var(--font-head);
       font-weight: 800;
-      font-size: 22px;
-      letter-spacing: -0.3px;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
     }
-    .logo-text span { color: var(--gold-dark); }
 
-    .nav-menu {
+    .nav-links {
       display: none;
       list-style: none;
-      gap: 8px;
       align-items: center;
+      gap: 4px;
     }
-    .nav-menu a {
-      color: var(--ink-2);
+    .nav-links a:not(.btn) {
+      display: inline-flex;
+      align-items: center;
+      min-height: 48px;
+      padding: 0 14px;
+      color: var(--text-muted);
       text-decoration: none;
       font-weight: 600;
       font-size: 15px;
-      padding: 8px 14px;
-      border-radius: 999px;
-      transition: background .2s, color .2s;
+      white-space: nowrap;
+      border-radius: var(--r-control);
+      transition: color 0.18s ease, background-color 0.18s ease;
     }
-    .nav-menu a:hover { background: rgba(46,125,50,.06); color: var(--green); }
-
-    .btn-apk {
-      background: var(--green);
-      color: #fff !important;
-      padding: 10px 18px !important;
-      border-radius: 999px !important;
-      font-weight: 700 !important;
-      box-shadow: 0 4px 12px rgba(46, 125, 50, 0.20);
+    .nav-links a:not(.btn):hover {
+      color: var(--text);
+      background: var(--accent-soft);
     }
-    .btn-apk:hover { background: var(--green-dark) !important; }
 
-    /* ==================================================
-       HERO
-       ================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 12px 20px;
+      border-radius: var(--r-control);
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 15px;
+      line-height: 1.2;
+      white-space: nowrap;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.18s ease, border-color 0.18s ease;
+    }
+    .btn:active {
+      transform: scale(0.98);
+    }
+    .btn i {
+      font-size: 19px;
+      line-height: 1;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-ghost:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* HERO */
     .hero {
-      padding: 32px 0 12px;
-      background:
-        radial-gradient(1000px 500px at 90% -10%, rgba(249,168,37,.10), transparent 60%),
-        radial-gradient(900px 500px at -10% 30%, rgba(46,125,50,.06), transparent 60%);
+      padding: 28px 0 48px;
     }
 
     .hero-grid {
@@ -194,1007 +268,1133 @@
       align-items: center;
     }
 
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: #fff;
-      border: 1px solid var(--line);
-      color: var(--green-dark);
-      padding: 8px 14px;
-      border-radius: 999px;
-      font-size: 14px;
-      font-weight: 700;
-      box-shadow: var(--shadow-sm);
-    }
-    .pill svg { width: 16px; height: 16px; fill: var(--gold-dark); }
-
-    .hero h1 {
+    .hero-copy h1 {
       font-family: var(--font-head);
       font-weight: 800;
-      font-size: clamp(30px, 7vw, 52px);
-      line-height: 1.15;
-      letter-spacing: -0.8px;
-      margin: 18px 0 14px;
-      color: var(--ink);
-    }
-    .hero h1 .g { color: var(--green); }
-    .hero h1 .y { color: var(--gold-dark); }
-
-    .hero-desc {
-      font-size: clamp(16px, 2.4vw, 18px);
-      color: var(--ink-2);
-      line-height: 1.7;
-      margin-bottom: 22px;
-      max-width: 560px;
+      font-size: clamp(32px, 5vw, 52px);
+      line-height: 1.22;
+      letter-spacing: -0.025em;
+      color: var(--text);
+      max-width: 15ch;
+      text-wrap: balance;
+      margin-bottom: 16px;
     }
 
-    .ctas {
+    .hero-copy p {
+      font-size: 18px;
+      line-height: 1.6;
+      color: var(--text-muted);
+      max-width: 44ch;
+      margin-bottom: 24px;
+    }
+
+    .hero-actions {
       display: flex;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       gap: 12px;
-      align-items: stretch;
     }
-    .ctas .btn { flex: 1 1 0; min-width: 0; padding-left: 14px; padding-right: 14px; white-space: nowrap; }
 
-    .btn {
+    .hero-media {
+      border-radius: var(--r-panel);
+      overflow: hidden;
+      background: var(--bg-subtle);
+    }
+    .hero-media img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+    }
+
+    /* SECTIONS SHARED */
+    section {
+      padding: 56px 0;
+    }
+
+    .section-head {
+      max-width: 60ch;
+      margin-bottom: 32px;
+    }
+    .section-head h2 {
+      font-family: var(--font-head);
+      font-weight: 800;
+      font-size: clamp(26px, 4.2vw, 36px);
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      text-wrap: balance;
+      margin-bottom: 10px;
+    }
+    .section-head p {
+      font-size: 17px;
+      line-height: 1.6;
+      color: var(--text-muted);
+    }
+
+    /* 3-STEP OPEN HAIRLINE FLOW */
+    .steps-section {
+      padding-top: 12px;
+      padding-bottom: 64px;
+    }
+    .steps-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    .step-col {
+      border-top: 1px solid var(--border);
+      padding-top: 18px;
+    }
+    .step-icon {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      min-height: 56px;
-      padding: 14px 24px;
-      border-radius: 999px;
-      font-family: var(--font-head);
-      font-weight: 700;
-      font-size: 17px;
-      text-decoration: none;
-      border: none;
-      cursor: pointer;
-      transition: transform .15s ease, box-shadow .2s ease, background .2s ease;
-    }
-    .btn svg { width: 22px; height: 22px; fill: currentColor; }
-    .btn-primary {
-      background: linear-gradient(135deg, var(--gold) 0%, var(--gold-dark) 100%);
-      color: #fff;
-      box-shadow: 0 8px 22px rgba(249,168,37,.30);
-    }
-    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(249,168,37,.40); }
-    .btn-ghost {
-      background: #fff;
-      color: var(--green-dark);
-      border: 1.5px solid var(--line);
-    }
-    .btn-ghost:hover { background: var(--bg-soft); }
-
-    @keyframes pulse {
-      0% { box-shadow: 0 0 0 0 rgba(249,168,37,.45), 0 8px 22px rgba(249,168,37,.30); }
-      70% { box-shadow: 0 0 0 14px rgba(249,168,37,0), 0 8px 22px rgba(249,168,37,.30); }
-      100% { box-shadow: 0 0 0 0 rgba(249,168,37,0), 0 8px 22px rgba(249,168,37,.30); }
-    }
-    .btn-primary.pulse { animation: pulse 2.4s infinite; }
-
-    .hero-photo {
-      background: #fff;
-      padding: 14px 14px 20px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      box-shadow: var(--shadow-md);
-      max-width: 460px;
-      margin: 0 auto;
-    }
-    .hero-photo img { border-radius: 4px; }
-    .hero-photo .cap {
-      text-align: center;
-      margin-top: 14px;
-      font-weight: 700;
-      color: var(--ink-2);
-      font-size: 15px;
-    }
-
-    /* Số liệu nhanh */
-    .quick-stats {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-top: 24px;
-    }
-    .stat {
-      background: #fff;
-      border: 1px solid var(--line);
-      border-radius: var(--r-md);
-      padding: 14px 10px;
-      text-align: center;
-      box-shadow: var(--shadow-sm);
-    }
-    .stat b {
-      display: block;
-      font-family: var(--font-head);
-      font-size: clamp(20px, 5vw, 26px);
-      color: var(--green);
-      line-height: 1.2;
-    }
-    .stat span {
-      font-size: 13px;
-      color: var(--ink-3);
-      font-weight: 600;
-    }
-
-    /* ==================================================
-       SECTION HEADER
-       ================================================== */
-    section { padding: 56px 0; }
-
-    .sec-head {
-      text-align: center;
-      max-width: 680px;
-      margin: 0 auto 32px;
-    }
-    .sec-head .eyebrow {
-      display: inline-block;
-      color: var(--green-dark);
-      background: rgba(46,125,50,.08);
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: .4px;
-      text-transform: uppercase;
-      margin-bottom: 14px;
-    }
-    .sec-head h2 {
-      font-family: var(--font-head);
-      font-weight: 800;
-      font-size: clamp(26px, 5vw, 38px);
-      line-height: 1.2;
-      letter-spacing: -0.5px;
-      color: var(--ink);
+      width: 40px;
+      height: 40px;
+      border-radius: var(--r-control);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 20px;
       margin-bottom: 12px;
     }
-    .sec-head h2 .g { color: var(--green); }
-    .sec-head p { font-size: 16px; color: var(--ink-2); }
-
-    /* ==================================================
-       DEMO CALCULATOR
-       ================================================== */
-    .demo {
-      background: var(--bg-soft);
-      border-top: 1px solid var(--line);
-      border-bottom: 1px solid var(--line);
-    }
-
-    .calc {
-      background: #fff;
-      border: 1px solid var(--line);
-      border-radius: var(--r-lg);
-      padding: 22px;
-      box-shadow: var(--shadow-md);
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 22px;
-    }
-
-    .calc-title {
+    .step-col h3 {
       font-family: var(--font-head);
       font-weight: 700;
-      font-size: 18px;
-      color: var(--green-dark);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding-bottom: 12px;
-      border-bottom: 2px dashed rgba(46,125,50,.18);
-      margin-bottom: 4px;
-    }
-    .calc-title svg { width: 22px; height: 22px; fill: currentColor; }
-
-    .input-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-    }
-
-    .field label {
-      display: block;
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--ink-2);
+      font-size: 20px;
+      line-height: 1.26;
+      color: var(--text);
       margin-bottom: 6px;
     }
-    .field-wrap {
-      position: relative;
-    }
-    .field input {
-      width: 100%;
-      min-height: 52px;
-      padding: 12px 56px 12px 14px;
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--ink);
-      background: var(--bg);
-      border: 1.5px solid rgba(46,125,50,.22);
-      border-radius: var(--r-sm);
-      outline: none;
-      font-family: var(--font-body);
-      transition: border-color .15s, box-shadow .15s, background .15s;
-    }
-    .field input:focus {
-      border-color: var(--green);
-      background: #fff;
-      box-shadow: 0 0 0 4px rgba(46,125,50,.12);
-    }
-    .field .unit {
-      position: absolute;
-      right: 14px;
-      top: 50%;
-      transform: translateY(-50%);
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--ink-3);
-      background: #fff;
-      padding: 2px 6px;
-      border-radius: 6px;
+    .step-col p {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--text-muted);
+      max-width: 42ch;
     }
 
-    .receipt {
-      background: var(--bg);
-      border: 1.5px dashed rgba(46,125,50,.22);
-      border-radius: var(--r-md);
-      padding: 20px;
+    /* INTERACTIVE 5-BAG LEDGER */
+    .slip-section {
+      background: var(--bg-subtle);
     }
-    .receipt-head {
-      text-align: center;
-      padding-bottom: 12px;
-      border-bottom: 1.5px dashed rgba(46,125,50,.18);
+
+    .slip-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+
+    .slip-bags-pane {
+      padding: 22px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .slip-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
       margin-bottom: 14px;
     }
-    .receipt-head h3 {
+    .slip-bar-title {
       font-family: var(--font-head);
-      font-size: 18px;
-      color: var(--ink);
+      font-weight: 700;
+      font-size: 19px;
+      line-height: 1.25;
+      color: var(--text);
     }
-    .receipt-head p {
+    .slip-count {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 6px 12px;
+      border-radius: var(--r-input);
+    }
+
+    .bag-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .bag-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .bag-cell label {
       font-size: 12px;
-      color: var(--ink-3);
-      text-transform: uppercase;
-      letter-spacing: .6px;
-      margin-top: 4px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .bag-cell input {
+      width: 100%;
+      min-height: 48px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--r-input);
+      color: var(--text);
+      text-align: center;
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .bag-cell input:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: var(--surface);
+    }
+    .bag-cell.latest input {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .bag-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .voice-readout {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .voice-readout i {
+      color: var(--accent);
+      font-size: 18px;
+      margin-top: 2px;
+    }
+
+    .slip-summary-pane {
+      padding: 22px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .param-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .param-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .param-field label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .param-field select {
+      width: 100%;
+      min-height: 48px;
+      padding: 8px 10px;
+      border-radius: var(--r-input);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 15px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .param-field select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .receipt-totals {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .receipt-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-size: 15px;
-      color: var(--ink-2);
-      padding: 8px 0;
+      color: var(--text-muted);
     }
-    .receipt-row .v {
+    .receipt-row strong {
+      color: var(--text);
       font-weight: 700;
-      color: var(--ink);
     }
-    .receipt-total {
-      margin-top: 12px;
-      padding-top: 14px;
-      border-top: 1.5px dashed rgba(46,125,50,.18);
-      text-align: center;
-    }
-    .receipt-total .lbl {
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--green-dark);
-      letter-spacing: .4px;
-      text-transform: uppercase;
-    }
-    .receipt-total .val {
-      display: block;
-      font-family: var(--font-head);
-      font-weight: 800;
-      font-size: clamp(28px, 7vw, 36px);
-      color: var(--green);
-      margin: 6px 0 10px;
-    }
-    .badge {
-      display: inline-block;
-      font-size: 13px;
-      font-weight: 700;
-      padding: 6px 14px;
-      border-radius: 999px;
-    }
-    .badge.ok    { background: rgba(46,125,50,.10); color: var(--green-dark); }
-    .badge.good  { background: rgba(249,168,37,.16); color: var(--gold-dark); }
-    .badge.great { background: linear-gradient(135deg, rgba(249,168,37,.25), rgba(245,127,23,.20)); color: var(--gold-dark); }
-
-    /* ==================================================
-       FEATURES
-       ================================================== */
-    .features { background: #fff; }
-
-    .features-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 16px;
-    }
-
-    .f-card {
-      background: var(--bg);
-      border: 1.5px solid var(--line);
-      border-radius: var(--r-md);
-      padding: 22px;
-      transition: transform .2s, box-shadow .2s, border-color .2s;
-    }
-    .f-card:hover {
-      transform: translateY(-3px);
-      box-shadow: var(--shadow-md);
-      border-color: rgba(46,125,50,.25);
-    }
-    .f-icon {
-      width: 52px;
-      height: 52px;
-      border-radius: 14px;
-      background: rgba(46,125,50,.10);
-      color: var(--green);
+    .receipt-grand {
+      margin-top: 6px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
       display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 14px;
-    }
-    .f-icon svg { width: 26px; height: 26px; fill: currentColor; }
-    .f-card h3 {
-      font-family: var(--font-head);
-      font-weight: 700;
-      font-size: 19px;
-      margin-bottom: 8px;
-      color: var(--ink);
-    }
-    .f-card p {
-      font-size: 16px;
-      color: var(--ink-2);
-      line-height: 1.65;
-    }
-
-    /* ==================================================
-       VALUE / ROLES
-       ================================================== */
-    .value {
-      background:
-        radial-gradient(700px 400px at 10% 90%, rgba(46,125,50,.05), transparent 60%),
-        radial-gradient(700px 400px at 90% 10%, rgba(249,168,37,.05), transparent 60%);
-    }
-
-    .roles {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 16px;
-    }
-    .role {
-      background: #fff;
-      border: 1px solid var(--line);
-      border-radius: var(--r-lg);
-      padding: 24px;
-      box-shadow: var(--shadow-sm);
-    }
-    .role.farmer { border-top: 6px solid var(--green); }
-    .role.trader { border-top: 6px solid var(--gold); }
-
-    .role-tag {
-      display: inline-block;
-      font-size: 12px;
-      font-weight: 800;
-      padding: 5px 12px;
-      border-radius: 999px;
-      letter-spacing: .6px;
-      text-transform: uppercase;
-      margin-bottom: 14px;
-    }
-    .role.farmer .role-tag { background: rgba(46,125,50,.10); color: var(--green-dark); }
-    .role.trader .role-tag { background: rgba(249,168,37,.16); color: var(--gold-dark); }
-
-    .role h3 {
-      font-family: var(--font-head);
-      font-weight: 700;
-      font-size: 22px;
-      margin-bottom: 16px;
-      color: var(--ink);
-      line-height: 1.3;
-    }
-    .role ul { list-style: none; display: flex; flex-direction: column; gap: 14px; }
-    .role li {
-      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
       gap: 12px;
-      align-items: flex-start;
-      font-size: 16px;
-      color: var(--ink-2);
     }
-    .role li svg {
-      width: 22px; height: 22px;
-      flex-shrink: 0;
-      margin-top: 2px;
-      fill: var(--green);
-    }
-    .role.trader li svg { fill: var(--gold-dark); }
-    .role li strong { color: var(--ink); font-weight: 700; }
-
-    /* ==================================================
-       DOWNLOAD
-       ================================================== */
-    .download { background: #fff; border-top: 1px solid var(--line); }
-
-    .dl-panel {
-      background: linear-gradient(135deg, rgba(46,125,50,.07), rgba(249,168,37,.06));
-      border: 1px solid var(--line);
-      border-radius: var(--r-lg);
-      padding: 28px 22px;
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 24px;
-    }
-    .dl-text h2 {
-      font-family: var(--font-head);
-      font-weight: 800;
-      font-size: clamp(24px, 5vw, 32px);
-      line-height: 1.2;
-      color: var(--ink);
-      margin-bottom: 12px;
-      letter-spacing: -0.4px;
-    }
-    .dl-text p {
-      font-size: 16px;
-      color: var(--ink-2);
-      margin-bottom: 22px;
-    }
-
-    .steps { display: flex; flex-direction: column; gap: 12px; margin-bottom: 22px; }
-    .step {
-      display: flex; align-items: center; gap: 12px;
-      background: #fff;
-      border: 1px solid var(--line);
-      border-radius: var(--r-md);
-      padding: 12px 14px;
-      font-size: 16px;
-      color: var(--ink);
-      font-weight: 500;
-    }
-    .step-n {
-      width: 32px; height: 32px;
-      background: var(--green);
-      color: #fff;
-      border-radius: 50%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-family: var(--font-head);
-      font-weight: 800;
+    .receipt-grand span {
       font-size: 15px;
-      flex-shrink: 0;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .receipt-grand b {
+      font-family: var(--font-head);
+      font-size: clamp(24px, 4vw, 30px);
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1.2;
+    }
+    .receipt-remain {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      color: var(--text-muted);
+      font-weight: 600;
     }
 
-    /* ==================================================
-       FOOTER
-       ================================================== */
-    footer {
-      background: var(--bg);
-      border-top: 1px solid var(--line);
-      padding: 40px 0 20px;
+    /* TRADER & FARMER EDITORIAL SECTION */
+    .trader-banner {
+      border-radius: var(--r-panel);
+      overflow: hidden;
+      background: var(--bg-subtle);
+      margin-bottom: 32px;
     }
-    .ftr {
+    .trader-banner img {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+    }
+
+    .trader-specs {
       display: grid;
       grid-template-columns: 1fr;
-      gap: 24px;
-      margin-bottom: 28px;
+      gap: 24px 36px;
+      margin-bottom: 56px;
     }
-    .ftr-desc { font-size: 15px; color: var(--ink-2); margin-top: 10px; }
-
-    .ftr-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-    .ftr-cols h5 {
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--ink);
-      text-transform: uppercase;
-      letter-spacing: .6px;
-      margin-bottom: 12px;
+    .spec-item {
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
     }
-    .ftr-cols ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
-    .ftr-cols a { color: var(--ink-2); text-decoration: none; font-size: 15px; }
-    .ftr-cols a:hover { color: var(--green); }
+    .spec-item h3 {
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 20px;
+      line-height: 1.26;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+    .spec-item p {
+      font-size: 15px;
+      line-height: 1.6;
+      color: var(--text-muted);
+      max-width: 48ch;
+    }
 
-    .ftr-bottom {
-      border-top: 1px solid var(--line);
-      padding-top: 18px;
+    .farmer-split {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 28px;
+      align-items: center;
+      padding-top: 32px;
+      border-top: 1px solid var(--border);
+    }
+    .farmer-photo {
+      border-radius: var(--r-panel);
+      overflow: hidden;
+      background: var(--bg-subtle);
+    }
+    .farmer-photo img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      object-position: center 22%;
+    }
+    .farmer-points {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      font-size: 13px;
-      color: var(--ink-3);
-      text-align: center;
+      gap: 18px;
+    }
+    .farmer-points h3 {
+      font-family: var(--font-head);
+      font-weight: 800;
+      font-size: clamp(22px, 3.6vw, 30px);
+      line-height: 1.25;
+      color: var(--text);
+    }
+    .farmer-point {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+    .farmer-point strong {
+      display: block;
+      font-size: 16px;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+    .farmer-point span {
+      font-size: 15px;
+      color: var(--text-muted);
     }
 
-    /* ==================================================
-       TABLET — từ 640px
-       ================================================== */
-    @media (min-width: 640px) {
-      .features-grid { grid-template-columns: 1fr 1fr; }
-      .roles { grid-template-columns: 1fr 1fr; }
-      .ftr-bottom { flex-direction: row; justify-content: space-between; text-align: left; }
+    /* CALM PRICING COMPARISON */
+    .pricing-section {
+      background: var(--bg-subtle);
     }
 
-    /* ==================================================
-       DESKTOP — từ 960px
-       ================================================== */
-    @media (min-width: 960px) {
-      body { font-size: 17px; }
-      section { padding: 80px 0; }
-      .hero { padding: 56px 0 32px; }
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      align-items: start;
+    }
 
-      .nav { height: 72px; }
-      .nav-menu { display: flex; }
+    .plan-free {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 8px;
+    }
 
+    .plan-premium {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      padding: 26px 24px;
+    }
+
+    .plan-title {
+      font-family: var(--font-head);
+      font-weight: 800;
+      font-size: 24px;
+      line-height: 1.25;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+    .plan-lead {
+      font-size: 15px;
+      color: var(--text-muted);
+      max-width: 48ch;
+      margin-bottom: 18px;
+    }
+
+    .plan-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .plan-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 15px;
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .plan-list i {
+      color: var(--accent);
+      font-size: 18px;
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+
+    .ad-clarity {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.55;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      max-width: 48ch;
+    }
+
+    .tier-strip {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+      margin-bottom: 12px;
+    }
+    .tier-cell {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .tier-cell span {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .tier-cell b {
+      font-family: var(--font-head);
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    /* INSTALL CTA */
+    .install-band {
+      padding: 64px 0;
+    }
+    .install-wrap {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      padding-top: 36px;
+    }
+    .install-wrap h2 {
+      font-family: var(--font-head);
+      font-weight: 800;
+      font-size: clamp(26px, 4vw, 34px);
+      line-height: 1.24;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .install-wrap p {
+      font-size: 16px;
+      color: var(--text-muted);
+      max-width: 52ch;
+    }
+    .install-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    /* FOOTER */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 36px;
+    }
+    .footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .footer-meta {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+    .footer-tools {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .footer-tools a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 48px;
+      padding: 0 8px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .footer-tools a:hover {
+      color: var(--text);
+    }
+
+    /* BREAKPOINTS */
+    @media (min-width: 768px) {
+      .steps-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 28px;
+      }
+      .trader-specs {
+        grid-template-columns: 1fr 1fr;
+      }
+      .tier-strip {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      .tier-cell {
+        flex-direction: column;
+        gap: 2px;
+      }
+      .pricing-grid {
+        grid-template-columns: 0.9fr 1.1fr;
+        gap: 40px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      section {
+        padding: 72px 0;
+      }
+      .nav-links {
+        display: flex;
+      }
+      .btn-nav-mobile {
+        display: none;
+      }
+      .hero {
+        min-height: calc(100dvh - 68px);
+        display: flex;
+        align-items: center;
+        padding: 36px 0 48px;
+      }
       .hero-grid {
-        grid-template-columns: 1.15fr 0.85fr;
+        grid-template-columns: 0.95fr 1.05fr;
         gap: 48px;
       }
-      .quick-stats { max-width: 520px; }
-
-      .calc {
-        grid-template-columns: 1.05fr 0.95fr;
-        gap: 28px;
+      .slip-panel {
+        grid-template-columns: 1.15fr 0.85fr;
+      }
+      .slip-bags-pane {
+        border-bottom: none;
+        border-right: 1px solid var(--border);
         padding: 28px;
       }
-
-      .features-grid { grid-template-columns: repeat(3, 1fr); gap: 22px; }
-
-      .dl-panel {
-        grid-template-columns: 1.3fr 0.7fr;
-        align-items: center;
-        padding: 40px;
+      .slip-summary-pane {
+        padding: 28px;
       }
-
-      .ftr { grid-template-columns: 1.3fr 0.7fr; gap: 40px; }
+      .farmer-split {
+        grid-template-columns: 0.95fr 1.05fr;
+        gap: 48px;
+      }
+      .install-wrap {
+        grid-template-columns: 1fr auto;
+      }
     }
 
-    /* Mobile rất nhỏ: nén nút hero cho khít 1 hàng */
-    @media (max-width: 380px) {
-      .ctas .btn { font-size: 15px; padding: 12px 10px; gap: 6px; min-height: 52px; }
-      .ctas .btn svg { width: 18px; height: 18px; }
-    }
-
-    /* ==================================================
-       TÔN TRỌNG NGƯỜI DÙNG GIẢM HIỆU ỨNG
-       ================================================== */
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation: none !important;
         transition: none !important;
+        scroll-behavior: auto !important;
       }
-      .reveal { opacity: 1; transform: none; }
+      .reveal {
+        opacity: 1;
+        transform: none;
+      }
     }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Chuyển đến nội dung chính</a>
 
-  <!-- HEADER -->
-  <header>
-    <div class="container nav">
-      <a href="#" class="logo" aria-label="Trang chủ Cân Lúa">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 2C11.5 4 9.5 6 8.5 8C7.5 10 7.5 11 8.5 11.5C9.5 12 11 10.5 12 9C13 10.5 14.5 12 15.5 11.5C16.5 11 16.5 10 15.5 8C14.5 6 12.5 4 12 2ZM12 10C11 12 8.5 14 7.5 16C6.5 18 6.5 19 7.5 19.5C8.5 20 10.5 18 12 16C13.5 18 15.5 20 16.5 19.5C17.5 19 17.5 18 16.5 16C15.5 14 13 12 12 10Z"/>
-        </svg>
-        <span class="logo-text">Cân<span>Lúa</span></span>
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a href="#top" class="brand" aria-label="Trang chủ Cân Lúa">
+        <img src="favicon.png" width="32" height="32" alt="">
+        <span class="brand-name">Cân Lúa</span>
       </a>
 
-      <ul class="nav-menu">
-        <li><a href="#demo">Thử tính cân</a></li>
-        <li><a href="#features">Tính năng</a></li>
-        <li><a href="#benefits">Lợi ích</a></li>
-        <li><a href="#" class="btn-apk apk-link">Tải app</a></li>
+      <ul class="nav-links">
+        <li><a href="#so-can">Phiếu cân mẫu</a></li>
+        <li><a href="#thuong-lai">Thương lái</a></li>
+        <li><a href="#goi-dong-hanh">Chi phí</a></li>
+        <li><a href="#tai-app" class="btn btn-primary apk-link">Tải ứng dụng</a></li>
       </ul>
 
-      <!-- Nút Tải app trên mobile -->
-      <a href="#" class="btn-apk apk-link" style="display:inline-flex;" id="nav-mobile-apk">Tải app</a>
+      <a href="#tai-app" class="btn btn-primary btn-nav-mobile apk-link">Tải ứng dụng</a>
     </div>
   </header>
 
-  <!-- HERO -->
-  <section class="hero">
-    <div class="container hero-grid">
-
-      <div>
-        <span class="pill">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L15 8.3L22 9.3L17 14.1L18.2 21L12 17.8L5.8 21L7 14.1L2 9.3L9 8.3L12 2Z"/></svg>
-          Miễn phí cho bà con nông dân
-        </span>
-
-        <h1>
-          Ghi sổ cân lúa<br>
-          <span class="g">ngay tại ruộng</span><br>
-          <span class="y">không cần mạng</span>
-        </h1>
-
-        <p class="hero-desc">
-          App <strong>Cân Lúa</strong> giúp bà con và thương lái ghi phiếu cân nhanh gọn trên điện thoại. Tự cộng tổng, trừ bì, tính ẩm và in phiếu gửi Zalo trong vài giây — dùng được cả khi mất sóng ngoài đồng.
-        </p>
-
-        <div class="ctas">
-          <a href="#" class="btn btn-primary pulse apk-link">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
-            Tải app (file APK)
-          </a>
-          <a href="#download" class="btn btn-ghost">Xem cách cài</a>
-        </div>
-
-        <div class="quick-stats" aria-label="Vài con số">
-          <div class="stat"><b>100%</b><span>Miễn phí</span></div>
-          <div class="stat"><b>0 đ</b><span>Không quảng cáo</span></div>
-          <div class="stat"><b>3 giây</b><span>In phiếu gửi Zalo</span></div>
-        </div>
-      </div>
-
-      <div>
-        <figure class="hero-photo">
-          <img src="farmers.png" alt="Bà con nông dân vui mừng thu hoạch mùa lúa chín">
-          <figcaption class="cap">🌾 Đồng hành cùng bà con mùa vàng</figcaption>
-        </figure>
-      </div>
-
-    </div>
-  </section>
-
-  <!-- DEMO CALCULATOR -->
-  <section class="demo" id="demo">
-    <div class="container">
-
-      <div class="sec-head reveal">
-        <span class="eyebrow">Thử ngay tại đây</span>
-        <h2>Tính thử <span class="g">cân lúa</span> trên web</h2>
-        <p>Nhập vào vài con số quen thuộc — máy sẽ tự tính khối lượng tịnh giống y như trên app.</p>
-      </div>
-
-      <div class="calc reveal">
-
-        <div>
-          <div class="calc-title">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3ZM7 7H9V9H7V7ZM11 7H13V9H11V7ZM15 7H17V9H15V7ZM7 11H9V13H7V11ZM11 11H13V13H11V11ZM15 11H17V13H15V11ZM7 15H9V17H7V15ZM11 15H17V17H11V15Z"/></svg>
-            Nhập số liệu
+  <main id="main-content">
+    <!-- SECTION 1: HERO -->
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>Cân lúa tại ruộng, ra tiền ngay không cần mạng.</h1>
+          <p>Đọc to từng mã cân bằng giọng nói, tự trừ bì và độ ẩm cho nông dân lẫn thương lái.</p>
+          <div class="hero-actions">
+            <a href="#tai-app" class="btn btn-primary apk-link">
+              <i class="ph ph-download-simple" aria-hidden="true"></i>
+              Tải ứng dụng
+            </a>
+            <a href="#so-can" class="btn btn-secondary">Thử bấm phiếu cân</a>
           </div>
+        </div>
 
-          <div class="input-grid">
-            <div class="field">
-              <label for="calc-bags">Số bao lúa</label>
-              <div class="field-wrap">
-                <input type="number" id="calc-bags" inputmode="numeric" value="120" min="1" max="9999">
-                <span class="unit">bao</span>
-              </div>
+        <div class="hero-media">
+          <img
+            src="hero-can-lua.jpg"
+            width="1200"
+            height="900"
+            fetchpriority="high"
+            alt="Bà con nông dân và thương lái đang cân bao lúa trực tiếp bên bờ ruộng đồng bằng sông Cửu Long"
+          >
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: 3 GLANCEABLE STEPS -->
+    <section class="steps-section" aria-label="Quy trình ba bước dùng tại ruộng">
+      <div class="container steps-grid reveal">
+        <article class="step-col">
+          <span class="step-icon" aria-hidden="true"><i class="ph ph-speaker-high"></i></span>
+          <h3>Nhập cân, máy đọc to</h3>
+          <p>Chạm từng bao vào bảng hoặc nối cân Bluetooth. Loa đọc rõ số ký để cả chủ ruộng lẫn thương lái cùng nghe.</p>
+        </article>
+
+        <article class="step-col">
+          <span class="step-icon" aria-hidden="true"><i class="ph ph-scales"></i></span>
+          <h3>Tự trừ bì và độ ẩm</h3>
+          <p>Cộng theo từng cột 5 bao quen thuộc ngoài đồng, ra ngay khối lượng lúa sạch và tổng thành tiền.</p>
+        </article>
+
+        <article class="step-col">
+          <span class="step-icon" aria-hidden="true"><i class="ph ph-file-pdf"></i></span>
+          <h3>Trừ cọc, gửi qua Zalo</h3>
+          <p>Khấu trừ tiền đặt cọc đã ứng, khóa phiếu chống sửa nhầm và xuất bản PDF hoặc mã QR ngay tại bến.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- SECTION 3: INTERACTIVE 5-BAG LEDGER -->
+    <section class="slip-section" id="so-can">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2>Thử bấm phiếu cân ngay trên web</h2>
+          <p>Chạm sửa trực tiếp vào từng ô hoặc bấm thêm bao để xem cách ứng dụng cộng sổ theo cột 5 bao.</p>
+        </div>
+
+        <div class="slip-panel reveal">
+          <div class="slip-bags-pane">
+            <div class="slip-bar">
+              <span class="slip-bar-title">Bảng cân 5 bao mỗi hàng (kg)</span>
+              <span class="slip-count num" id="slip-bag-count">7 / 15 bao</span>
             </div>
-            <div class="field">
-              <label for="calc-weight">Cân TB / bao</label>
-              <div class="field-wrap">
-                <input type="number" id="calc-weight" inputmode="decimal" value="61.8" step="0.1" min="1">
-                <span class="unit">kg</span>
-              </div>
+
+            <div class="bag-grid" id="bag-grid"></div>
+
+            <div class="bag-toolbar">
+              <button type="button" class="btn btn-primary" id="btn-add-bag">
+                <i class="ph ph-plus" aria-hidden="true"></i>
+                Thêm 1 bao
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-speak-slip">
+                <i class="ph ph-speaker-high" aria-hidden="true"></i>
+                Nghe đọc số
+              </button>
+              <button type="button" class="btn btn-ghost" id="btn-reset-bags">Làm lại</button>
             </div>
-            <div class="field">
-              <label for="calc-tare">Trừ bì / bao</label>
-              <div class="field-wrap">
-                <input type="number" id="calc-tare" inputmode="decimal" value="0.8" step="0.1" min="0">
-                <span class="unit">kg</span>
-              </div>
-            </div>
-            <div class="field">
-              <label for="calc-moisture">Độ ẩm</label>
-              <div class="field-wrap">
-                <input type="number" id="calc-moisture" inputmode="decimal" value="13.8" step="0.1" min="10" max="35">
-                <span class="unit">%</span>
-              </div>
+
+            <div class="voice-readout" aria-live="polite">
+              <i class="ph ph-speaker-high" aria-hidden="true"></i>
+              <span id="voice-caption">Đọc thử: "52 phẩy 6 ký. Tổng 7 bao là 368,4 ký."</span>
             </div>
           </div>
-        </div>
 
-        <div class="receipt" aria-live="polite">
-          <div class="receipt-head">
-            <h3>Phiếu cân</h3>
-            <p>Mô phỏng app Cân Lúa</p>
-          </div>
+          <div class="slip-summary-pane">
+            <div class="param-grid">
+              <div class="param-field">
+                <label for="sel-price">Đơn giá lúa</label>
+                <select id="sel-price">
+                  <option value="8200">8.200 đ/kg</option>
+                  <option value="8500" selected>8.500 đ/kg</option>
+                  <option value="9200">9.200 đ/kg</option>
+                </select>
+              </div>
 
-          <div class="receipt-row"><span>Tổng cân thô</span><span class="v" id="res-raw">7.416,0 kg</span></div>
-          <div class="receipt-row"><span>Trừ bì bao</span><span class="v" id="res-tare" style="color:var(--gold-dark);">−96,0 kg</span></div>
-          <div class="receipt-row"><span>Trừ ẩm (chuẩn 14%)</span><span class="v" id="res-moisture">0,0 kg</span></div>
+              <div class="param-field">
+                <label for="sel-tare">Mức trừ bì</label>
+                <select id="sel-tare">
+                  <option value="0">Không trừ bì</option>
+                  <option value="0.125" selected>8 bao = 1 kg</option>
+                  <option value="0.8">0,8 kg / bao</option>
+                </select>
+              </div>
 
-          <div class="receipt-total">
-            <span class="lbl">Khối lượng tịnh</span>
-            <span class="val" id="res-net">7.320,0 kg</span>
-            <span class="badge good" id="res-status">Mùa khá 👍</span>
-          </div>
-        </div>
+              <div class="param-field">
+                <label for="sel-moisture">Độ ẩm lúa</label>
+                <select id="sel-moisture">
+                  <option value="14" selected>14,0% chuẩn</option>
+                  <option value="15.5">15,5%</option>
+                  <option value="17">17,0%</option>
+                </select>
+              </div>
 
-      </div>
-    </div>
-  </section>
+              <div class="param-field">
+                <label for="sel-deposit">Tiền cọc trước</label>
+                <select id="sel-deposit">
+                  <option value="0">0 đ</option>
+                  <option value="1000000" selected>1.000.000 đ</option>
+                  <option value="2000000">2.000.000 đ</option>
+                </select>
+              </div>
+            </div>
 
-  <!-- FEATURES -->
-  <section class="features" id="features">
-    <div class="container">
-      <div class="sec-head reveal">
-        <span class="eyebrow">Tính năng</span>
-        <h2>Đủ thứ cần dùng <span class="g">ngoài đồng</span></h2>
-        <p>Đơn giản, dễ học, ai cũng dùng được. Mở app lên là làm việc ngay.</p>
-      </div>
-
-      <div class="features-grid">
-
-        <div class="f-card reveal">
-          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM7 10h2v2H7zm0 4h2v2H7zm4-4h2v2h-2zm0 4h2v2h-2zm4-4h2v2h-2zm0 4h2v2h-2z"/></svg></div>
-          <h3>Nhập cân nhanh, tự trừ bì</h3>
-          <p>Bảng cân kiểu sổ tay, chạm số là nhảy ô. Tự cộng tổng, tự trừ bao — không phải bấm máy tính nữa.</p>
-        </div>
-
-        <div class="f-card reveal">
-          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg></div>
-          <h3>Không cần mạng</h3>
-          <p>Ngoài ruộng sâu mất sóng cũng ghi được. Khi có wifi, dữ liệu tự lưu lên đám mây an toàn.</p>
-        </div>
-
-        <div class="f-card reveal">
-          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm2 2v4h4V5zm-2 8h8v8H3zm2 2v4h4v-4zm8-12h8v8h-8zm2 2v4h4V5zm-2 8h3v3h-3zm3 3h3v3h-3zm-3 3h3v2h-3z"/></svg></div>
-          <h3>Quét mã QR đối chiếu</h3>
-          <p>Thương lái và nông dân quét mã là khớp ngay số bao, số ký, không sợ nhầm lẫn hay tẩy xóa.</p>
-        </div>
-
-        <div class="f-card reveal">
-          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16 8 8 0 000-16zm0 14a6 6 0 110-12 6 6 0 010 12z"/><path d="M11 7h2v6h-2zm0 7h2v2h-2z"/></svg></div>
-          <h3>Giá lúa & thời tiết hôm nay</h3>
-          <p>Xem giá ST25, OM18, Đài Thơm cập nhật mỗi ngày. Coi thời tiết để tính ngày gặt cho trúng.</p>
-        </div>
-
-        <div class="f-card reveal">
-          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7l-2 3v1h8v-1l-2-3h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-9 10H8V8h4V6H6v8h6v-2z"/></svg></div>
-          <h3>Hỏi đáp nông nghiệp</h3>
-          <p>Trợ lý trong app trả lời chuyện sâu bệnh, phân bón, kỹ thuật canh tác ngay bằng tiếng Việt.</p>
-        </div>
-
-        <div class="f-card reveal">
-          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg></div>
-          <h3>Bản đồ điểm cân, lò sấy</h3>
-          <p>Tìm chỗ bán lúa, lò sấy gần nhất trên bản đồ. Lưu lại tọa độ ruộng để lần sau quay lại.</p>
-        </div>
-
-      </div>
-    </div>
-  </section>
-
-  <!-- BENEFITS -->
-  <section class="value" id="benefits">
-    <div class="container">
-      <div class="sec-head reveal">
-        <span class="eyebrow">Lợi ích</span>
-        <h2>App giúp gì cho <span class="g">bà con và thương lái</span></h2>
-        <p>Không chỉ ghi sổ — mà còn giữ tiền bạc, công sức ngay tại ruộng.</p>
-      </div>
-
-      <div class="roles">
-
-        <div class="role farmer reveal">
-          <span class="role-tag">Nông dân</span>
-          <h3>Cân đúng, ghi rõ — an tâm bán lúa</h3>
-          <ul>
-            <li>
-              <svg viewBox="0 0 24 24"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/></svg>
-              <span><strong>Không tính nhẩm sai.</strong> App tự cộng số ký, tự trừ bì bao và độ ẩm.</span>
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/></svg>
-              <span><strong>Lưu mọi mùa vụ.</strong> Xem lại sản lượng, doanh thu các vụ trước để tính toán mùa sau.</span>
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/></svg>
-              <span><strong>Theo dõi tiền cọc.</strong> Ai trả bao nhiêu, còn nợ bao nhiêu — đều có sổ rõ ràng.</span>
-            </li>
-          </ul>
-        </div>
-
-        <div class="role trader reveal">
-          <span class="role-tag">Thương lái</span>
-          <h3>Mua chuyên nghiệp — quản lý gọn gàng</h3>
-          <ul>
-            <li>
-              <svg viewBox="0 0 24 24"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/></svg>
-              <span><strong>Sổ thu mua đầy đủ.</strong> Tổng số bao, tổng tiền cọc, tổng lúa gom được theo từng ngày.</span>
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/></svg>
-              <span><strong>Gửi phiếu Zalo.</strong> Bấm 1 lần là xuất phiếu PDF gửi cho bà con xem ngay tại ruộng.</span>
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24"><path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"/></svg>
-              <span><strong>Biết loại lúa nào nhiều.</strong> Biểu đồ tỷ trọng giống lúa giúp phân bổ lò sấy hợp lý.</span>
-            </li>
-          </ul>
-        </div>
-
-      </div>
-    </div>
-  </section>
-
-  <!-- DOWNLOAD -->
-  <section class="download" id="download">
-    <div class="container">
-
-      <div class="dl-panel reveal">
-        <div class="dl-text">
-          <h2>Tải app Cân Lúa — chỉ 3 bước</h2>
-          <p>App nhẹ, cài nhanh, dùng miễn phí. Không cần đăng ký, mở lên là làm.</p>
-
-          <div class="steps">
-            <div class="step"><span class="step-n">1</span><span>Bấm nút <strong>Tải app</strong> để lấy file APK</span></div>
-            <div class="step"><span class="step-n">2</span><span>Mở file vừa tải, nhấn <strong>Cài đặt</strong></span></div>
-            <div class="step"><span class="step-n">3</span><span>Mở app lên và bắt đầu ghi phiếu cân</span></div>
-          </div>
-
-          <a href="#" class="btn btn-primary apk-link">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
-            Tải app ngay
-          </a>
-        </div>
-
-        <div style="background:#fff; border:1.5px dashed var(--line); border-radius:var(--r-md); padding:22px; text-align:center;">
-          <div style="font-family:var(--font-head); font-weight:800; font-size:18px; color:var(--green-dark); margin-bottom:6px;">Bản Beta</div>
-          <div style="font-size:14px; color:var(--ink-3); margin-bottom:14px;">Đang cải thiện hằng ngày — phản hồi của bà con rất quý</div>
-          <div style="font-size:15px; color:var(--ink-2);">
-            📧 <a href="#" class="contact-email" style="color:var(--green); font-weight:700; text-decoration:none;"></a>
-            📱 <a href="#" class="contact-zalo" style="color:var(--green); font-weight:700; text-decoration:none;"></a>
+            <div class="receipt-totals" aria-live="polite">
+              <div class="receipt-row"><span>Tổng cân thô (<span id="res-bags" class="num">7</span> bao)</span><strong class="num" id="res-gross">368,4 kg</strong></div>
+              <div class="receipt-row"><span>Trừ bì và độ ẩm</span><strong class="num" id="res-deduct">-0,9 kg</strong></div>
+              <div class="receipt-row"><span>Khối lượng lúa sạch</span><strong class="num" id="res-net">367,5 kg</strong></div>
+              <div class="receipt-grand">
+                <span>Thành tiền</span>
+                <b class="num" id="res-total-money">3.123.750 đ</b>
+              </div>
+              <div class="receipt-remain">
+                <span>Sau khi trừ tiền cọc (<span id="res-deposit-show" class="num">1.000.000 đ</span>):</span>
+                <span class="num" id="res-remain-money">2.123.750 đ</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
+    </section>
 
-    </div>
-  </section>
+    <!-- SECTION 4: TRADER & FARMER REAL WORKFLOWS -->
+    <section id="thuong-lai">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2>Giữ sổ ghe thu mua gọn gàng, rõ từng khoản cọc.</h2>
+          <p>Dùng cùng một ứng dụng nhưng tách sẵn chế độ làm việc cho Thương lái đi ghe và Bà con giữ sổ bán lúa.</p>
+        </div>
 
-  <!-- FOOTER -->
+        <div class="trader-banner reveal">
+          <img
+            src="thuong-lai-ghe-lua.jpg"
+            width="1280"
+            height="720"
+            loading="lazy"
+            alt="Ghe thu mua lúa đậu ven kênh đồng bằng sông Cửu Long với những bao lúa xếp gọn trên khoang"
+          >
+        </div>
+
+        <div class="trader-specs reveal">
+          <article class="spec-item">
+            <h3>Gom nhiều hộ trên một chuyến ghe</h3>
+            <p>Tự cộng dồn sản lượng trong ngày, lọc riêng những hộ đã thanh toán đủ và hộ còn chờ tất toán để khỏi sót tiền.</p>
+          </article>
+
+          <article class="spec-item">
+            <h3>Ghi tiền đặt cọc trước ngày cắt</h3>
+            <p>Lưu khoản cọc từng chủ ruộng từ lúc đi xem lúa. Tới ngày gặt app tự khấu trừ tiền cọc vào tổng số ký sạch.</p>
+          </article>
+
+          <article class="spec-item">
+            <h3>Khóa phiếu và xuất PDF nét rõ</h3>
+            <p>Chốt cân xong có thể khóa phiếu tránh bấm nhầm số, xuất bản in PDF gửi qua Zalo cho bà con xem lại ngay tại bờ.</p>
+          </article>
+
+          <article class="spec-item">
+            <h3>Đăng giá thu mua theo khu vực</h3>
+            <p>Cập nhật giá ST25, Đài Thơm 8, OM18 lên mục Thị trường để nông dân quanh vùng chủ động gọi bán đúng thời điểm.</p>
+          </article>
+        </div>
+
+        <div class="farmer-split reveal">
+          <div class="farmer-photo">
+            <img
+              src="farmers.png"
+              width="1024"
+              height="768"
+              loading="lazy"
+              alt="Hai cô chú nông dân cầm bó lúa chín vàng trên đồng ruộng"
+            >
+          </div>
+
+          <div class="farmer-points">
+            <h3>Phần dành cho bà con nông dân bán lúa</h3>
+            <div class="farmer-point">
+              <strong>Chữ số lớn, dễ nhìn dưới nắng gắt</strong>
+              <span>Không cần kính lão vẫn theo dõi khớp từng bao khi đứng cân cùng thương lái.</span>
+            </div>
+            <div class="farmer-point">
+              <strong>Lưu sổ từng mùa vụ Đông Xuân, Hè Thu</strong>
+              <span>Xem lại sản lượng, giống lúa và giá bán các vụ trước ngay trong điện thoại, không lo mối mọt mất sổ giấy.</span>
+            </div>
+            <div class="farmer-point">
+              <strong>Lưu sẵn danh bạ thương lái quen</strong>
+              <span>Gọi điện hoặc nhắn Zalo thương lái đã từng giao dịch chỉ với một chạm.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: CALM COST COMPARISON -->
+    <section class="pricing-section" id="goi-dong-hanh">
+      <div class="container">
+        <div class="section-head reveal">
+          <h2>Miễn phí cho nhu cầu hằng ngày. Gói Đồng Hành khi vào vụ lớn.</h2>
+          <p>Các chức năng cân lúa, trừ bì và đọc số cơ bản luôn dùng được ngay mà không bắt trả phí hay đăng ký.</p>
+        </div>
+
+        <div class="pricing-grid reveal">
+          <div class="plan-free">
+            <h3 class="plan-title">Bản Miễn Phí (0 đ)</h3>
+            <p class="plan-lead">Phù hợp cho hộ gia đình cân lúa từng đợt hoặc làm quen với ứng dụng.</p>
+            <ul class="plan-list">
+              <li><i class="ph ph-check" aria-hidden="true"></i><span>Tạo tối đa 3 phiếu cân mới mỗi ngày, xem lại sổ cũ không giới hạn.</span></li>
+              <li><i class="ph ph-check" aria-hidden="true"></i><span>Đầy đủ bảng 5 bao, trừ bì, quy đổi độ ẩm và tiền đặt cọc.</span></li>
+              <li><i class="ph ph-check" aria-hidden="true"></i><span>Đọc giọng nói tiếng Việt và kết nối cân điện tử Bluetooth.</span></li>
+              <li><i class="ph ph-check" aria-hidden="true"></i><span>Chạy mượt 100% khi mất sóng 4G ngoài đồng ruộng.</span></li>
+            </ul>
+            <p class="ad-clarity">Quảng cáo chỉ xuất hiện nhẹ ở điểm nghỉ giữa các tác vụ, tuyệt đối không chen ngang lúc đang bấm số cân.</p>
+          </div>
+
+          <div class="plan-premium">
+            <h3 class="plan-title">Gói Đồng Hành (Premium)</h3>
+            <p class="plan-lead">Dành cho thương lái thu mua liên tục hoặc bà con muốn sao lưu sổ sách tự động lên tài khoản.</p>
+            <ul class="plan-list">
+              <li><i class="ph ph-check" aria-hidden="true"></i><span>Không giới hạn phiếu cân mỗi ngày và xuất phiếu PDF gửi Zalo.</span></li>
+              <li><i class="ph ph-check" aria-hidden="true"></i><span>Tự động sao lưu đám mây gắn theo tài khoản, đổi hoặc rơi máy vẫn còn nguyên dữ liệu.</span></li>
+              <li><i class="ph ph-check" aria-hidden="true"></i><span>Hoàn toàn không có quảng cáo khi sử dụng.</span></li>
+              <li><i class="ph ph-check" aria-hidden="true"></i><span>Xem bản đồ nhiệt giá lúa 30 ngày, hỏi đáp khuyến nông và đổi vai trò không giới hạn.</span></li>
+            </ul>
+
+            <div class="tier-strip">
+              <div class="tier-cell">
+                <span>1 tháng (Mùa gặt)</span>
+                <b class="num">49.000 đ</b>
+              </div>
+              <div class="tier-cell">
+                <span>12 tháng (Cả năm)</span>
+                <b class="num">299.000 đ</b>
+              </div>
+              <div class="tier-cell">
+                <span>Trọn đời</span>
+                <b class="num">599.000 đ</b>
+              </div>
+            </div>
+            <p class="ad-clarity">Nâng cấp tùy chọn trực tiếp trong ứng dụng qua cổng thanh toán Google Play khi bạn cần, có thể hủy gia hạn bất kỳ lúc nào.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: INSTALL -->
+    <section class="install-band" id="tai-app">
+      <div class="container">
+        <div class="install-wrap reveal">
+          <div>
+            <h2>Cài đặt trên điện thoại Android trong 1 phút</h2>
+            <p>Tải file APK về máy, chạm Cài đặt và mở lên dùng ngay. Nếu cần hướng dẫn nối cân Bluetooth hoặc cài đặt, bà con cứ nhắn Zalo trực tiếp.</p>
+          </div>
+          <div class="install-actions">
+            <a href="#" class="btn btn-primary apk-link">
+              <i class="ph ph-download-simple" aria-hidden="true"></i>
+              Tải ứng dụng
+            </a>
+            <a href="#" class="btn btn-secondary contact-zalo" target="_blank" rel="noopener">Nhắn Zalo hỗ trợ</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
   <footer>
-    <div class="container">
-      <div class="ftr">
-        <div>
-          <a href="#" class="logo">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C11.5 4 9.5 6 8.5 8C7.5 10 7.5 11 8.5 11.5C9.5 12 11 10.5 12 9C13 10.5 14.5 12 15.5 11.5C16.5 11 16.5 10 15.5 8C14.5 6 12.5 4 12 2Z"/></svg>
-            <span class="logo-text">Cân<span>Lúa</span></span>
-          </a>
-          <p class="ftr-desc">Trợ lý số hóa cân lúa cho bà con nông dân và thương lái Việt. Đơn giản, miễn phí, dùng được mọi lúc.</p>
-        </div>
-
-        <div class="ftr-cols">
-          <div>
-            <h5>Liên kết</h5>
-            <ul>
-              <li><a href="#demo">Tính thử cân</a></li>
-              <li><a href="#features">Tính năng</a></li>
-              <li><a href="#benefits">Lợi ích</a></li>
-              <li><a href="#" class="apk-link">Tải APK</a></li>
-            </ul>
-          </div>
-          <div>
-            <h5>Hỗ trợ</h5>
-            <ul>
-              <li><a href="#" class="support-email">Email hỗ trợ</a></li>
-              <li><a href="#">Điều khoản</a></li>
-              <li><a href="#">Bảo mật</a></li>
-            </ul>
-          </div>
-        </div>
-      </div>
-
-      <div class="ftr-bottom">
-        <span>© 2026 Cân Lúa Mobile — GiaThinh Studio</span>
-        <span>Web v3.0 · Mộc mạc · Dễ dùng</span>
+    <div class="container footer-bar">
+      <span class="footer-meta">Cân Lúa Mobile · Liên hệ hỗ trợ: <span class="num" id="footer-phone">0945553902</span></span>
+      <div class="footer-tools">
+        <a href="#so-can">Phiếu cân mẫu</a>
+        <a href="#thuong-lai">Thương lái</a>
+        <a href="#goi-dong-hanh">Chi phí</a>
+        <a href="#" class="support-email">Email hỗ trợ</a>
+        <button type="button" class="btn btn-ghost" id="theme-toggle" style="min-height: 48px;">
+          <i class="ph ph-moon" id="theme-icon" aria-hidden="true"></i>
+          <span id="theme-label">Giao diện tối</span>
+        </button>
       </div>
     </div>
   </footer>
 
   <script>
-    // Hiển/ẩn nút tải APK mobile khi đã hiện trong nav-menu (desktop)
     (function () {
-      var navMobile = document.getElementById('nav-mobile-apk');
-      function syncNav() {
-        if (window.matchMedia('(min-width: 960px)').matches) {
-          navMobile.style.display = 'none';
-        } else {
-          navMobile.style.display = 'inline-flex';
-        }
-      }
-      syncNav();
-      window.addEventListener('resize', syncNav);
-    })();
-
-    // Format số tiếng Việt
-    function fmt(n) {
-      return n.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    }
-
-    // Tính cân
-    function recalc() {
-      var bags = parseFloat(document.getElementById('calc-bags').value) || 0;
-      var weight = parseFloat(document.getElementById('calc-weight').value) || 0;
-      var tare = parseFloat(document.getElementById('calc-tare').value) || 0;
-      var moisture = parseFloat(document.getElementById('calc-moisture').value) || 14;
-
-      var raw = bags * weight;
-      var tareTotal = bags * tare;
-      var moistureDeduct = moisture > 14 ? raw * ((moisture - 14) / 100) : 0;
-      var net = Math.max(0, raw - tareTotal - moistureDeduct);
-
-      document.getElementById('res-raw').textContent = fmt(raw) + ' kg';
-
-      var tareEl = document.getElementById('res-tare');
-      tareEl.textContent = (tareTotal > 0 ? '−' : '') + fmt(tareTotal) + ' kg';
-      tareEl.style.color = tareTotal > 0 ? 'var(--gold-dark)' : 'var(--ink)';
-
-      var moistEl = document.getElementById('res-moisture');
-      moistEl.textContent = (moistureDeduct > 0 ? '−' : '') + fmt(moistureDeduct) + ' kg';
-      moistEl.style.color = moistureDeduct > 0 ? '#C62828' : 'var(--ink)';
-
-      document.getElementById('res-net').textContent = fmt(net) + ' kg';
-
-      var badge = document.getElementById('res-status');
-      if (net === 0) {
-        badge.textContent = 'Chưa có số liệu';
-        badge.className = 'badge ok';
-      } else if (net > 10000) {
-        badge.textContent = 'Trúng đậm! 🎉';
-        badge.className = 'badge great';
-      } else if (net > 3000) {
-        badge.textContent = 'Mùa khá 👍';
-        badge.className = 'badge good';
-      } else {
-        badge.textContent = 'Đạt chuẩn';
-        badge.className = 'badge ok';
-      }
-    }
-
-    ['calc-bags', 'calc-weight', 'calc-tare', 'calc-moisture'].forEach(function (id) {
-      document.getElementById(id).addEventListener('input', recalc);
-    });
-
-    // Hiệu ứng cuộn
-    document.addEventListener('DOMContentLoaded', function () {
-      // Cập nhật đường dẫn tải APK
-      var apkLinks = document.querySelectorAll('.apk-link');
-      apkLinks.forEach(function (el) {
+      // Bind APP_CONFIG links
+      document.querySelectorAll('.apk-link').forEach(function (el) {
         el.href = APP_CONFIG.APK_URL;
       });
-
-      // Cập nhật email liên hệ
-      var contactEmails = document.querySelectorAll('.contact-email');
-      contactEmails.forEach(function (el) {
-        el.href = "mailto:" + APP_CONFIG.CONTACT_EMAIL;
-        el.textContent = APP_CONFIG.CONTACT_EMAIL;
-      });
-
-      // Cập nhật Zalo/SĐT liên hệ
-      var contactZalos = document.querySelectorAll('.contact-zalo');
-      contactZalos.forEach(function (el) {
+      document.querySelectorAll('.contact-zalo').forEach(function (el) {
         el.href = APP_CONFIG.ZALO_LINK;
-        el.textContent = APP_CONFIG.CONTACT_PHONE;
+      });
+      document.querySelectorAll('.support-email').forEach(function (el) {
+        el.href = 'mailto:' + APP_CONFIG.SUPPORT_EMAIL;
+      });
+      var phoneEl = document.getElementById('footer-phone');
+      if (phoneEl) phoneEl.textContent = APP_CONFIG.CONTACT_PHONE;
+
+      // Theme toggle respecting system preference
+      var root = document.documentElement;
+      var themeBtn = document.getElementById('theme-toggle');
+      var themeLabel = document.getElementById('theme-label');
+      var themeIcon = document.getElementById('theme-icon');
+
+      function isCurrentlyDark() {
+        return root.getAttribute('data-theme') === 'dark';
+      }
+
+      function syncThemeButton() {
+        var dark = isCurrentlyDark();
+        themeLabel.textContent = dark ? 'Giao diện sáng' : 'Giao diện tối';
+        themeIcon.className = dark ? 'ph ph-sun' : 'ph ph-moon';
+      }
+
+      themeBtn.addEventListener('click', function () {
+        root.setAttribute('data-theme', isCurrentlyDark() ? 'light' : 'dark');
+        syncThemeButton();
+      });
+      syncThemeButton();
+
+      // Interactive 5-bag slip
+      var INITIAL_BAGS = [52.4, 53.8, 51.6, 54.2, 50.8, 53.0, 52.6];
+      var MAX_BAGS = 15;
+      var bags = INITIAL_BAGS.slice();
+
+      var bagGrid = document.getElementById('bag-grid');
+      var bagCountEl = document.getElementById('slip-bag-count');
+      var resBagsEl = document.getElementById('res-bags');
+      var resGrossEl = document.getElementById('res-gross');
+      var resDeductEl = document.getElementById('res-deduct');
+      var resNetEl = document.getElementById('res-net');
+      var resTotalMoneyEl = document.getElementById('res-total-money');
+      var resDepositShowEl = document.getElementById('res-deposit-show');
+      var resRemainMoneyEl = document.getElementById('res-remain-money');
+      var voiceCaptionEl = document.getElementById('voice-caption');
+      var btnAddBag = document.getElementById('btn-add-bag');
+
+      var selPrice = document.getElementById('sel-price');
+      var selTare = document.getElementById('sel-tare');
+      var selMoisture = document.getElementById('sel-moisture');
+      var selDeposit = document.getElementById('sel-deposit');
+
+      function fmtKg(num) {
+        return num.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      }
+
+      function fmtVnd(num) {
+        return Math.round(num).toLocaleString('vi-VN') + ' đ';
+      }
+
+      function renderBagGrid() {
+        bagGrid.innerHTML = '';
+        bags.forEach(function (wt, idx) {
+          var cell = document.createElement('div');
+          cell.className = 'bag-cell' + (idx === bags.length - 1 ? ' latest' : '');
+
+          var inputId = 'bag-input-' + idx;
+          var lbl = document.createElement('label');
+          lbl.setAttribute('for', inputId);
+          lbl.className = 'num';
+          lbl.textContent = 'Bao ' + (idx + 1);
+
+          var input = document.createElement('input');
+          input.id = inputId;
+          input.type = 'number';
+          input.step = '0.1';
+          input.min = '1';
+          input.max = '99';
+          input.value = wt.toFixed(1);
+          input.addEventListener('input', function () {
+            var parsed = parseFloat(input.value);
+            bags[idx] = isNaN(parsed) || parsed < 0 ? 0 : parsed;
+            recalcSlip(false);
+          });
+
+          cell.appendChild(lbl);
+          cell.appendChild(input);
+          bagGrid.appendChild(cell);
+        });
+      }
+
+      function recalcSlip(updateVoice) {
+        var price = parseFloat(selPrice.value) || 8500;
+        var tare = parseFloat(selTare.value) || 0;
+        var moisture = parseFloat(selMoisture.value) || 14;
+        var deposit = parseFloat(selDeposit.value) || 0;
+
+        var gross = bags.reduce(function (sum, w) { return sum + (w || 0); }, 0);
+        var tareTotal = bags.length * tare;
+        var moistureDeduct = moisture > 14 ? gross * ((moisture - 14) / 100) : 0;
+        var totalDeduct = tareTotal + moistureDeduct;
+        var net = Math.max(0, gross - totalDeduct);
+        var moneyTotal = net * price;
+        var moneyRemain = Math.max(0, moneyTotal - deposit);
+
+        bagCountEl.textContent = bags.length + ' / ' + MAX_BAGS + ' bao';
+        resBagsEl.textContent = String(bags.length);
+        resGrossEl.textContent = fmtKg(gross) + ' kg';
+        resDeductEl.textContent = (totalDeduct > 0 ? '-' : '') + fmtKg(totalDeduct) + ' kg';
+        resNetEl.textContent = fmtKg(net) + ' kg';
+        resTotalMoneyEl.textContent = fmtVnd(moneyTotal);
+        resDepositShowEl.textContent = fmtVnd(deposit);
+        resRemainMoneyEl.textContent = fmtVnd(moneyRemain);
+
+        btnAddBag.disabled = bags.length >= MAX_BAGS;
+        btnAddBag.style.opacity = bags.length >= MAX_BAGS ? '0.6' : '1';
+
+        if (updateVoice && bags.length > 0) {
+          var latestWeight = bags[bags.length - 1];
+          voiceCaptionEl.textContent = 'Đọc thử: "' + latestWeight.toFixed(1).replace('.', ' phẩy ') + ' ký. Tổng ' + bags.length + ' bao là ' + fmtKg(gross) + ' ký."';
+        }
+      }
+
+      btnAddBag.addEventListener('click', function () {
+        if (bags.length >= MAX_BAGS) return;
+        var sampleWeights = [51.8, 53.2, 54.6, 52.0, 50.6, 53.4, 52.8, 55.0];
+        bags.push(sampleWeights[bags.length % sampleWeights.length]);
+        renderBagGrid();
+        recalcSlip(true);
       });
 
-      // Cập nhật email hỗ trợ ở Footer
-      var supportEmails = document.querySelectorAll('.support-email');
-      supportEmails.forEach(function (el) {
-        el.href = "mailto:" + APP_CONFIG.SUPPORT_EMAIL;
+      document.getElementById('btn-reset-bags').addEventListener('click', function () {
+        bags = INITIAL_BAGS.slice();
+        renderBagGrid();
+        recalcSlip(true);
       });
 
-      var els = document.querySelectorAll('.reveal');
+      document.getElementById('btn-speak-slip').addEventListener('click', function () {
+        var gross = bags.reduce(function (sum, w) { return sum + (w || 0); }, 0);
+        var latestWeight = bags[bags.length - 1] || 0;
+        var text = latestWeight.toFixed(1).replace('.', ' phẩy ') + ' ký. Tổng ' + bags.length + ' bao là ' + gross.toFixed(1).replace('.', ' phẩy ') + ' ký.';
+        voiceCaptionEl.textContent = 'Đang phát giọng nói: "' + text + '"';
+        if ('speechSynthesis' in window) {
+          try {
+            window.speechSynthesis.cancel();
+            var utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'vi-VN';
+            utter.rate = 0.98;
+            window.speechSynthesis.speak(utter);
+          } catch (err) {
+            // Keep visual readout active when speech synthesis is unavailable
+          }
+        }
+      });
+
+      [selPrice, selTare, selMoisture, selDeposit].forEach(function (el) {
+        el.addEventListener('change', function () { recalcSlip(false); });
+      });
+
+      renderBagGrid();
+      recalcSlip(true);
+
+      // IntersectionObserver reveal
+      var revealEls = document.querySelectorAll('.reveal');
       if ('IntersectionObserver' in window) {
         var io = new IntersectionObserver(function (entries) {
-          entries.forEach(function (e) {
-            if (e.isIntersecting) {
-              e.target.classList.add('active');
-              io.unobserve(e.target);
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('active');
+              io.unobserve(entry.target);
             }
           });
-        }, { threshold: 0.12 });
-        els.forEach(function (el) { io.observe(el); });
+        }, { threshold: 0.1 });
+        revealEls.forEach(function (el) { io.observe(el); });
       } else {
-        els.forEach(function (el) { el.classList.add('active'); });
+        revealEls.forEach(function (el) { el.classList.add('active'); });
       }
-      recalc();
-    });
+    })();
   </script>
 </body>
 </html>
