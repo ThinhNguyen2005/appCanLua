@@ -509,6 +509,33 @@ fun SettingsScreen(
                 }
             }
 
+            if (BuildConfig.DEBUG) {
+                val debugOverride by PremiumState.debugPremiumOverride.collectAsStateWithLifecycle()
+                Spacer(modifier = Modifier.height(16.dp))
+                SectionTitle(stringResource(R.string.settings_debug_section_title))
+                SettingsGroupCard {
+                    ToggleRow(
+                        icon = Icons.Outlined.BugReport,
+                        title = stringResource(R.string.settings_debug_premium_title),
+                        subtitle = stringResource(
+                            if (debugOverride == true) {
+                                R.string.settings_debug_premium_subtitle_active
+                            } else {
+                                R.string.settings_debug_premium_subtitle_auto
+                            }
+                        ),
+                        checked = debugOverride == true,
+                        onCheckedChange = { enabled ->
+                            HapticUtil.tick(context)
+                            PremiumState.setDebugPremiumOverride(
+                                context = context,
+                                override = if (enabled) true else null
+                            )
+                        }
+                    )
+                }
+            }
+
             // ── KHỐI 4: ĐĂNG XUẤT (TÁCH RIÊNG Ở CUỐI) ──────────────────────
             if (!isUserGuest) {
                 Spacer(modifier = Modifier.height(24.dp))

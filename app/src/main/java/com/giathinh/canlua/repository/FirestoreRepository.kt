@@ -3,6 +3,8 @@ package com.giathinh.canlua.repository
 import com.giathinh.canlua.data.firestore.FirestoreCard
 import com.giathinh.canlua.data.firestore.FirestoreTransaction
 import com.giathinh.canlua.data.firestore.FirestoreWeightEntry
+import com.giathinh.canlua.util.AccountQuotaSnapshot
+import com.giathinh.canlua.util.PremiumQuotaLogic
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -22,6 +24,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+@Suppress("TooManyFunctions")
 class FirestoreRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val auth: FirebaseAuth
@@ -430,6 +433,72 @@ class FirestoreRepository @Inject constructor(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    suspend fun fetchAccountQuotaSnapshot(uid: String): AccountQuotaSnapshot? {
+        if (uid.isBlank()) return null
+        return try {
+            val doc = firestore.collection("profiles").document(uid).get().await()
+            if (!doc.exists()) return null
+            val eaGrantedAt = (doc.getLong("earlyAdopterGrantedAt") ?: 0L).coerceAtLeast(0L)
+            val dailyCreatedDate = doc.getString("dailyCreatedDate")
+            val dailyCreatedCount = (doc.getLong("dailyCreatedCount") ?: 0L).toInt().coerceAtLeast(0)
+            val aiDailyDate = doc.getString("aiDailyDate")
+            val aiDailyCount = (doc.getLong("aiDailyCount") ?: 0L).toInt().coerceAtLeast(0)
+            val roleSwitchCount = (doc.getLong("roleSwitchCount") ?: 0L).toInt().coerceAtLeast(0)
+            val rawSeasons = doc.get("analyzedSeasons") as? List<*>
+            val analyzedSeasons = rawSeasons
+                ?.mapNotNull { it as? String }
+                ?.filter { it.isNotBlank() }
+                ?.take(PremiumQuotaLogic.MAX_SYNCED_SEASONS)
+                ?.toSet()
+                ?: emptySet()
+
+            AccountQuotaSnapshot(
+                earlyAdopterGrantedAtMs = eaGrantedAt,
+                dailyCreatedDate = dailyCreatedDate,
+                dailyCreatedCount = dailyCreatedCount,
+                aiDailyDate = aiDailyDate,
+                aiDailyCount = aiDailyCount,
+                roleSwitchCount = roleSwitchCount,
+                analyzedSeasons = analyzedSeasons,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun pushAccountQuotaSnapshot(uid: String, snapshot: AccountQuotaSnapshot): Result<Unit> {
+        if (uid.isBlank()) return Result.failure(IllegalArgumentException("Blank uid"))
+        return try {
+            val payload = mutableMapOf<String, Any>(
+                "uid" to uid,
+                "dailyCreatedCount" to snapshot.dailyCreatedCount.coerceAtLeast(0),
+                "aiDailyCount" to snapshot.aiDailyCount.coerceAtLeast(0),
+                "roleSwitchCount" to snapshot.roleSwitchCount.coerceAtLeast(0),
+                "analyzedSeasons" to snapshot.analyzedSeasons.take(PremiumQuotaLogic.MAX_SYNCED_SEASONS),
+            )
+            snapshot.dailyCreatedDate?.take(DATE_KEY_MAX_LEN)?.let { payload["dailyCreatedDate"] = it }
+            snapshot.aiDailyDate?.take(DATE_KEY_MAX_LEN)?.let { payload["aiDailyDate"] = it }
+            if (snapshot.earlyAdopterGrantedAtMs > 0L) {
+                payload["earlyAdopterGrantedAt"] = snapshot.earlyAdopterGrantedAtMs
+            }
+
+            firestore.collection("profiles").document(uid)
+                .set(payload, SetOptions.merge())
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private companion object {
+        const val DATE_KEY_MAX_LEN = 16
     }
 }
 

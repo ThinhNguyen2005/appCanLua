@@ -209,7 +209,7 @@ class AiChatViewModel @Inject constructor(
         }
 
         val premium = PremiumState.isPremium.value
-        val dailyCount = PremiumState.dailyAiQueries.value
+        val dailyCount = PremiumState.currentDailyAiQueryCount(context)
         val limit = if (premium) PremiumState.PREMIUM_AI_QUERIES_PER_DAY else PremiumState.FREE_AI_QUERIES_PER_DAY
 
         if (dailyCount >= limit) {

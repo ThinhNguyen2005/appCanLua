@@ -1151,6 +1151,10 @@
     <string name="card_mutation_error_stale">Dữ liệu phiếu vừa thay đổi, vui lòng tải lại.</string>
     <string name="card_mutation_error_session">Phiên đăng nhập đã thay đổi, vui lòng thử lại.</string>
     <string name="card_mutation_error_generic">Không thể lưu thay đổi. Vui lòng thử lại.</string>
+    <string name="settings_debug_section_title">Công cụ kiểm thử (Debug)</string>
+    <string name="settings_debug_premium_title">Giả lập Premium (Debug QA)</string>
+    <string name="settings_debug_premium_subtitle_active">Đang ép bật Premium để test giao diện không quảng cáo.</string>
+    <string name="settings_debug_premium_subtitle_auto">Đang dùng trạng thái tài khoản thật (mặc định).</string>
 
 </resources>
 

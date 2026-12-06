@@ -1116,5 +1116,9 @@
     <string name="card_mutation_error_stale">ទិន្នន័យប័ណ្ណទើបតែបានផ្លាស់ប្ដូរ។ សូមផ្ទុកឡើងវិញហើយព្យាយាមម្ដងទៀត។</string>
     <string name="card_mutation_error_session">វគ្គចូលគណនីបានផ្លាស់ប្ដូរ។ សូមព្យាយាមម្ដងទៀត។</string>
     <string name="card_mutation_error_generic">មិនអាចរក្សាទុកការផ្លាស់ប្ដូរបានទេ។ សូមព្យាយាមម្ដងទៀត។</string>
+    <string name="settings_debug_section_title">ឧបករណ៍សាកល្បង (Debug)</string>
+    <string name="settings_debug_premium_title">សាកល្បង Premium (Debug QA)</string>
+    <string name="settings_debug_premium_subtitle_active">កំពុងបង្ខំបើក Premium ដើម្បីសាកល្បងគ្មានការផ្សាយពាណិជ្ជកម្ម។</string>
+    <string name="settings_debug_premium_subtitle_auto">កំពុងប្រើស្ថានភាពគណនីពិតប្រាកដ (លំនាំដើម)។</string>
 
 </resources>

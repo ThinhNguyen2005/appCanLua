@@ -22,6 +22,15 @@ service cloud.firestore {
     //   - roleGrantedAt: number (optional)
     //   - cardCount: number (optional, incremented via FieldValue.increment)
     //   - aiQueryCount: number (optional, incremented via FieldValue.increment)
+    //   - earlyAdopterGrantedAt: number | null (optional, > 0 if non-null; > 0 if present on create; immutable once granted > 0)
+    //   - dailyCreatedDate: string (optional, 0..16 chars)
+    //   - dailyCreatedCount: int (optional, >= 0)
+    //   - aiDailyDate: string (optional, 0..16 chars)
+    //   - aiDailyCount: int (optional, >= 0)
+    //   - roleSwitchCount: int (optional, >= 0; monotonic non-decreasing on update)
+    //   - analyzedSeasons: list (optional, max 50 items)
+    //   - updatedAt: number | null (optional)
+    //   - isPremium, premiumPlan, premiumExpiresAt: server-only (blocked from client create/update)
     //
     // Collection: cards
     // Document ID: {cardId}
@@ -103,6 +112,19 @@ service cloud.firestore {
         request.resource.data[field] is number;
     }
 
+    function isValidOptionalNonNegInt(field) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is int &&
+         request.resource.data[field] >= 0);
+    }
+
+    function isValidOptionalPositiveNumberOrNull(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == null ||
+        (request.resource.data[field] is number &&
+         request.resource.data[field] > 0);
+    }
+
     function isValidOptionalBool(field) {
       return !(field in request.resource.data) ||
         request.resource.data[field] == null ||
@@ -139,7 +161,17 @@ service cloud.firestore {
         isValidOptionalString('email', 0, 200) &&
         isValidOptionalNumber('roleGrantedAt') &&
         isValidOptionalNumber('cardCount') &&
-        isValidOptionalNumber('aiQueryCount');
+        isValidOptionalNumber('aiQueryCount') &&
+        isValidOptionalPositiveNumberOrNull('earlyAdopterGrantedAt') &&
+        isValidOptionalString('dailyCreatedDate', 0, 16) &&
+        isValidOptionalNonNegInt('dailyCreatedCount') &&
+        isValidOptionalString('aiDailyDate', 0, 16) &&
+        isValidOptionalNonNegInt('aiDailyCount') &&
+        isValidOptionalNonNegInt('roleSwitchCount') &&
+        (!('analyzedSeasons' in request.resource.data) ||
+          (request.resource.data.analyzedSeasons is list &&
+           request.resource.data.analyzedSeasons.size() <= 50)) &&
+        isValidOptionalNumber('updatedAt');
     }
 
     function isValidProfileCreate(uid) {
@@ -147,6 +179,12 @@ service cloud.firestore {
         request.resource.data.uid == uid &&
         (!('role' in request.resource.data) || request.resource.data.role in ['FARMER', 'TRADER']) &&
         (!('roleGrantedBy' in request.resource.data) || request.resource.data.roleGrantedBy == 'self') &&
+        !('isPremium' in request.resource.data) &&
+        !('premiumPlan' in request.resource.data) &&
+        !('premiumExpiresAt' in request.resource.data) &&
+        (!('earlyAdopterGrantedAt' in request.resource.data) ||
+          (request.resource.data.earlyAdopterGrantedAt is number &&
+           request.resource.data.earlyAdopterGrantedAt > 0)) &&
         isValidProfileFields();
     }
 
@@ -159,6 +197,19 @@ service cloud.firestore {
           (resource != null &&
            request.resource.data.roleGrantedBy == resource.data.roleGrantedBy &&
            request.resource.data.role == resource.data.role)) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'isPremium', 'premiumPlan', 'premiumExpiresAt'
+        ]) &&
+        (!('earlyAdopterGrantedAt' in resource.data &&
+           resource.data.earlyAdopterGrantedAt is number &&
+           resource.data.earlyAdopterGrantedAt > 0) ||
+         ('earlyAdopterGrantedAt' in request.resource.data &&
+          request.resource.data.earlyAdopterGrantedAt == resource.data.earlyAdopterGrantedAt)) &&
+        (!('roleSwitchCount' in resource.data &&
+           resource.data.roleSwitchCount is number) ||
+         ('roleSwitchCount' in request.resource.data &&
+          request.resource.data.roleSwitchCount is int &&
+          request.resource.data.roleSwitchCount >= resource.data.roleSwitchCount)) &&
         isValidProfileFields();
     }
 
