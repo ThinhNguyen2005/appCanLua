@@ -4,119 +4,152 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2E7D32">
-  <title>Cân Lúa — Mở phiếu cân hoặc quay về trang chủ</title>
+  <title>Cân Lúa: Mở phiếu cân hoặc quay về trang chủ</title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Outfit:wght@700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Outfit:wght@700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --paper: #F7F6F0;
-      --slip: #FFFFFF;
-      --green: #2E7D32;
-      --green-dark: #1B5E20;
-      --green-soft: #E8F5E9;
-      --amber-text: #8A4B00;
-      --ink: #152018;
-      --ink-2: #35443A;
-      --border: rgba(21, 32, 24, 0.22);
+      --bg: #F8FAF8;
+      --surface: #FFFFFF;
+      --text: #141F16;
+      --text-muted: #425446;
+      --accent: #2E7D32;
+      --accent-hover: #1B5E20;
+      --accent-soft: #E5F1E6;
+      --on-accent: #FFFFFF;
+      --border: rgba(20, 31, 22, 0.16);
     }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0E1510;
+        --surface: #18241C;
+        --text: #EAF2EC;
+        --text-muted: #A3B5A7;
+        --accent: #4CAF50;
+        --accent-hover: #66BB6A;
+        --accent-soft: rgba(76, 175, 80, 0.16);
+        --on-accent: #0B140D;
+        --border: rgba(234, 242, 236, 0.16);
+      }
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
       min-height: 100dvh;
-      background: var(--paper);
-      color: var(--ink);
+      background: var(--bg);
+      color: var(--text);
       font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
-      line-height: 1.6;
     }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 10px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-weight: 700;
+      padding: 12px 18px;
+      border-radius: 10px;
+      text-decoration: none;
+    }
+    .skip-link:focus { left: 16px; }
+
     .card {
       width: 100%;
       max-width: 520px;
-      background: var(--slip);
-      border: 2px solid var(--green);
-      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
       padding: 28px 24px;
-      box-shadow: 0 12px 30px rgba(27, 94, 32, 0.08);
     }
-    .badge {
-      display: inline-block;
-      background: var(--green-soft);
-      color: var(--green-dark);
-      font-size: 13px;
-      font-weight: 800;
-      padding: 6px 12px;
-      border-radius: 8px;
-      margin-bottom: 14px;
-    }
+
     h1 {
       font-family: 'Outfit', 'Be Vietnam Pro', sans-serif;
+      font-weight: 800;
       font-size: clamp(24px, 5vw, 30px);
-      line-height: 1.28;
-      color: var(--ink);
+      line-height: 1.24;
+      color: var(--text);
       margin-bottom: 10px;
     }
+
     p {
-      font-size: 16px;
-      color: var(--ink-2);
+      color: var(--text-muted);
+      max-width: 52ch;
       margin-bottom: 20px;
     }
+
     .share-id-box {
       display: none;
-      background: var(--paper);
-      border: 1.5px dashed var(--border);
+      background: var(--accent-soft);
+      border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 14px;
       font-size: 14px;
       font-weight: 700;
-      color: var(--amber-text);
+      color: var(--accent);
       margin-bottom: 18px;
       word-break: break-all;
     }
+
     .actions {
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
+
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 52px;
+      min-height: 50px;
       padding: 12px 18px;
-      border-radius: 12px;
+      border-radius: 10px;
       font-weight: 700;
       font-size: 16px;
       text-decoration: none;
-      border: 2px solid transparent;
+      border: 1px solid transparent;
       text-align: center;
+      white-space: nowrap;
     }
+
     .btn-primary {
-      background: var(--green);
-      color: #fff;
+      background: var(--accent);
+      color: var(--on-accent);
     }
     .btn-primary:hover {
-      background: var(--green-dark);
+      background: var(--accent-hover);
     }
+
     .btn-secondary {
-      background: var(--paper);
-      color: var(--ink);
+      background: transparent;
+      color: var(--text);
       border-color: var(--border);
+    }
+    .btn-secondary:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
     }
   </style>
 </head>
 <body>
-  <main class="card">
-    <span class="badge" id="status-badge">Cân Lúa Mobile</span>
+  <a class="skip-link" href="#main-content">Chuyển đến nội dung chính</a>
+  <main class="card" id="main-content">
     <h1 id="page-title">Không tìm thấy trang này</h1>
-    <p id="page-desc">Đường dẫn bạn mở không tồn tại hoặc đã được thay đổi. Bạn có thể quay về trang chủ để thử tính cân lúa hoặc tải ứng dụng Android.</p>
+    <p id="page-desc">Đường dẫn bạn mở không tồn tại hoặc đã thay đổi. Bạn có thể quay về trang chủ để thử bấm phiếu cân hoặc tải ứng dụng Android.</p>
     <div class="share-id-box" id="share-id-box"></div>
     <div class="actions">
-      <a class="btn btn-primary" id="primary-action" href="https://github.com/ThinhNguyen2005/appCanLua/releases/download/update/Can.lua.apk">Tải app Cân Lúa (APK)</a>
-      <a class="btn btn-secondary" href="/">Quay về Trang chủ Cân Lúa</a>
+      <a class="btn btn-primary" href="https://github.com/ThinhNguyen2005/appCanLua/releases/download/update/Can.lua.apk">Tải ứng dụng</a>
+      <a class="btn btn-secondary" href="/">Quay về trang chủ</a>
     </div>
   </main>
 
@@ -125,9 +158,8 @@
       var path = window.location.pathname || '';
       if (path.indexOf('/share/') === 0) {
         var cardId = decodeURIComponent(path.slice('/share/'.length).replace(/\/+$/, ''));
-        document.getElementById('status-badge').textContent = 'Liên kết phiếu cân Cân Lúa';
         document.getElementById('page-title').textContent = 'Phiếu cân lúa được chia sẻ';
-        document.getElementById('page-desc').textContent = 'Liên kết này dùng để mở trực tiếp phiếu cân trong ứng dụng Cân Lúa trên điện thoại Android. Nếu máy chưa cài ứng dụng, hãy tải bản APK bên dưới rồi mở lại liên kết này.';
+        document.getElementById('page-desc').textContent = 'Liên kết này mở trực tiếp phiếu cân trong ứng dụng Cân Lúa trên Android. Nếu máy chưa cài ứng dụng, hãy tải ứng dụng bên dưới rồi mở lại liên kết này.';
         if (cardId) {
           var box = document.getElementById('share-id-box');
           box.style.display = 'block';
