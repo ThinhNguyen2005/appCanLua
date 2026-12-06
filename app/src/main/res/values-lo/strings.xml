@@ -1119,5 +1119,9 @@
     <string name="card_mutation_error_stale">ຂໍ້ມູນໃບຊັ່ງມີການປ່ຽນແປງ. ກະລຸນາໂຫຼດຄືນແລ້ວລອງໃໝ່.</string>
     <string name="card_mutation_error_session">ເຊສຊັນການເຂົ້າສູ່ລະບົບປ່ຽນໄປ. ກະລຸນາລອງໃໝ່.</string>
     <string name="card_mutation_error_generic">ບໍ່ສາມາດບັນທຶກການປ່ຽນແປງໄດ້. ກະລຸນາລອງໃໝ່.</string>
+    <string name="settings_debug_section_title">ເຄື່ອງມືທົດສອບ (Debug)</string>
+    <string name="settings_debug_premium_title">ຈຳລອງ Premium (Debug QA)</string>
+    <string name="settings_debug_premium_subtitle_active">ກຳລັງບັງຄັບເປີດ Premium ເພື່ອທົດສອບໜ້າຈໍບໍ່ມີໂຄສະນາ.</string>
+    <string name="settings_debug_premium_subtitle_auto">ກຳລັງໃຊ້ສະຖານະບັນຊີຈິງ (ຄ່າເລີ່ມຕົ້ນ).</string>
 
 </resources>

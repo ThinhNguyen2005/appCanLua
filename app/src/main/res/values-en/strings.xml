@@ -1119,6 +1119,10 @@
     <string name="card_mutation_error_stale">Slip data changed elsewhere. Please refresh and try again.</string>
     <string name="card_mutation_error_session">Your session changed. Please try again.</string>
     <string name="card_mutation_error_generic">Could not save changes. Please try again.</string>
+    <string name="settings_debug_section_title">Debug QA Tools</string>
+    <string name="settings_debug_premium_title">Simulate Premium (Debug QA)</string>
+    <string name="settings_debug_premium_subtitle_active">Forcing Premium ON to test ad-free UI flows.</string>
+    <string name="settings_debug_premium_subtitle_auto">Following real account entitlement state (default).</string>
 
 </resources>
 

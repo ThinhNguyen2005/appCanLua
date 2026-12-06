@@ -162,9 +162,10 @@ fun MainScreen(deeplinkCardId: String? = null) {
     val isPremium by PremiumState.isPremium.collectAsStateWithLifecycle()
     val cardsToday by PremiumState.dailyCreated.collectAsStateWithLifecycle()
     val onOpenCreateCard: () -> Unit = {
-        if (!isPremium && cardsToday >= PremiumState.FREE_CARDS_PER_DAY) {
+        val latestCardsToday = PremiumState.currentDailyCreatedCount(context)
+        if (!isPremium && latestCardsToday >= PremiumState.FREE_CARDS_PER_DAY) {
             showPremiumQuotaDialog = true
-            AnalyticsHelper.premiumGateShown(cardsToday)
+            AnalyticsHelper.premiumGateShown(latestCardsToday)
         } else {
             showCreateCardSheet = true
         }
