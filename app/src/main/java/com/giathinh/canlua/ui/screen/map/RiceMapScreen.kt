@@ -48,6 +48,7 @@ import com.giathinh.canlua.BuildConfig
 import com.giathinh.canlua.R
 import com.giathinh.canlua.data.location.LocationProvider
 import com.giathinh.canlua.data.model.Card
+import com.giathinh.canlua.ui.navigation.navigateSingleTop
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.viewmodel.CardListViewModel
 import com.giathinh.canlua.util.HapticUtil
@@ -319,7 +320,7 @@ fun RiceMapScreen(
                 card = card,
                 onWeighClick = {
                     selectedCard = null
-                    navController.navigate("weight_input/${card.id}")
+                    navController.navigateSingleTop("weight_input/${card.id}")
                 }
             )
         }

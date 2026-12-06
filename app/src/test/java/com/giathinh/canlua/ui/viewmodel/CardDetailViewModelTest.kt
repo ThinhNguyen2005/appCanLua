@@ -6,6 +6,7 @@ import com.giathinh.canlua.data.model.Card
 import com.giathinh.canlua.data.model.Transaction
 import com.giathinh.canlua.data.model.TransactionType
 import com.giathinh.canlua.data.model.WeightEntry
+import com.giathinh.canlua.domain.CardError
 import com.giathinh.canlua.domain.CardMutationResult
 import com.giathinh.canlua.repository.SyncableCardRepository
 import io.mockk.coEvery
@@ -359,6 +360,53 @@ class CardDetailViewModelTest {
 
         coVerify { repository.deleteWeightEntry(entry) }
         coVerify { repository.updateCardCalculations(1L) }
+    }
+
+    @Test
+    fun `toggleCardLock emits LockChanged on success and MutationFailed on repository error`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        val events = mutableListOf<CardDetailUiEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { events += it }
+        }
+
+        coEvery { repository.getCardById(1L) } returns defaultCard
+        coEvery { repository.setCardLocked(1L, defaultCard.revision, true) } returns
+            CardMutationResult.Success(defaultCard.copy(isLocked = true))
+
+        vm.toggleCardLock(1L)
+        advanceUntilIdle()
+        assertEquals(CardDetailUiEvent.LockChanged(1L, true), events.last())
+        assertFalse(vm.isMutating.value)
+
+        coEvery { repository.setCardLocked(1L, defaultCard.revision, true) } returns
+            CardMutationResult.Failure(CardError.StaleRevision)
+        vm.toggleCardLock(1L)
+        advanceUntilIdle()
+        assertEquals(CardDetailUiEvent.MutationFailed(CardError.StaleRevision), events.last())
+        assertFalse(vm.isMutating.value)
+    }
+
+    @Test
+    fun `restoreWeightEntry re-inserts entry and emits BagRestored or MutationFailed`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        val events = mutableListOf<CardDetailUiEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { events += it }
+        }
+        val entry = WeightEntry(id = 50L, cardId = 1L, weight = 52.5)
+
+        coEvery { repository.addWeightEntryAndRecalc(1L, 52.5) } returns 3
+        vm.restoreWeightEntry(entry)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.addWeightEntryAndRecalc(1L, 52.5) }
+        assertEquals(CardDetailUiEvent.BagRestored, events.last())
+
+        coEvery { repository.addWeightEntryAndRecalc(1L, 52.5) } returns null
+        vm.restoreWeightEntry(entry)
+        advanceUntilIdle()
+        assertEquals(CardDetailUiEvent.MutationFailed(CardError.NotFound), events.last())
     }
 }
 

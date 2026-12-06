@@ -64,6 +64,7 @@ import com.giathinh.canlua.ui.component.cardlist.DeleteCardConfirmDialog
 import com.giathinh.canlua.ui.feedback.LocalAppToast
 import com.giathinh.canlua.ui.motion.AppMotion
 import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.motion.rememberDelayedLoading
 import com.giathinh.canlua.ui.navigation.navigateSingleTop
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.theme.AppDimensions
@@ -121,7 +122,7 @@ fun CardListScreenContent(
 ) {
     val cards by viewModel.cards.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val showSkeleton = isLoading && cards.isEmpty()
+    val showSkeleton = rememberDelayedLoading(isLoading && cards.isEmpty())
     val selectedFilter by viewModel.selectedVarietyFilter.collectAsStateWithLifecycle()
     val availableVarieties by viewModel.availableVarieties.collectAsStateWithLifecycle()
     val selectedSeason by viewModel.selectedSeasonFilter.collectAsStateWithLifecycle()
@@ -161,7 +162,7 @@ fun CardListScreenContent(
         viewModel.deleteEvents.collect { event ->
             when (event) {
                 is DeleteCardEvent.Success -> {
-                    appToast.success(
+                    appToast.undo(
                         text = deleteSuccessTemplate.format(event.cardName),
                         actionLabel = undoTrashLabel,
                         onAction = { navController.navigateSingleTop("deleted_cards") }

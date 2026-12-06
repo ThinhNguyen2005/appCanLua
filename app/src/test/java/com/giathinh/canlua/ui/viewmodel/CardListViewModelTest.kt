@@ -9,6 +9,8 @@ import com.giathinh.canlua.ads.NativeAdPlacement
 import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.data.location.LocationProvider
 import com.giathinh.canlua.data.model.Card
+import com.giathinh.canlua.domain.CardError
+import com.giathinh.canlua.domain.CardMutationResult
 import com.giathinh.canlua.repository.SettingsRepository
 import com.giathinh.canlua.repository.SyncableCardRepository
 import com.giathinh.canlua.repository.WeighDefaults
@@ -19,6 +21,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -30,10 +33,12 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -312,6 +317,41 @@ class CardListViewModelTest {
         setPremium(true)
         advanceUntilIdle()
         verify(atLeast = 2) { nativeAdLoaderManager.destroyAllAds() }
+    }
+
+    @Test
+    fun `createNewCard emits Success, prevents double submit, and emits Error on DB failure`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        val events = mutableListOf<CreateCardEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.createCardEvents.collect { events += it }
+        }
+
+        val gate = CompletableDeferred<CardMutationResult>()
+        coEvery { repository.createCardWithDeposit(any(), any(), any()) } coAnswers { gate.await() }
+
+        vm.createNewCard("Phiếu 1", null, "Lái A", 8000.0)
+        runCurrent()
+        assertTrue(vm.isCreatingCard.value)
+
+        // Second rapid tap while submitting must be ignored
+        vm.createNewCard("Phiếu 1", null, "Lái A", 8000.0)
+        runCurrent()
+        coVerify(exactly = 1) { repository.createCardWithDeposit(any(), any(), any()) }
+        assertTrue(events.isEmpty())
+
+        gate.complete(CardMutationResult.Success(card1))
+        advanceUntilIdle()
+        assertFalse(vm.isCreatingCard.value)
+        assertEquals(listOf<CreateCardEvent>(CreateCardEvent.Success(card1.id)), events)
+
+        // Failure case must emit Error and reset submitting flag
+        coEvery { repository.createCardWithDeposit(any(), any(), any()) } returns
+            CardMutationResult.Failure(CardError.NotFound)
+        vm.createNewCard("Phiếu Lỗi", null, "Lái B", 7500.0)
+        advanceUntilIdle()
+        assertFalse(vm.isCreatingCard.value)
+        assertEquals(CreateCardEvent.Error(CardError.NotFound), events.last())
     }
 }
 

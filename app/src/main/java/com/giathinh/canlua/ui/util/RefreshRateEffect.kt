@@ -1,24 +1,11 @@
 package com.giathinh.canlua.ui.util
 
-import android.view.Window
-import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 
-private object RefreshRateLock {
-    private var count = 0
-    fun acquire(w: Window, hz: Float) { count++; w.setRate(hz) }
-    fun release(w: Window) { if (--count <= 0) { count = 0; w.setRate(0f) } }
-    private fun Window.setRate(hz: Float) {
-        attributes = attributes.apply { preferredRefreshRate = hz }
-    }
-}
-
+/**
+ * Retained as a no-op compatibility stub; throttling display refresh rate is disabled
+ * so device frame pacing remains native and unmasked.
+ */
+@Deprecated("Do not force display refresh rate to mask render performance.")
 @Composable
-fun RequestLowRefreshRate(targetHz: Float = 60f) {
-    val window = LocalActivity.current?.window
-    DisposableEffect(window, targetHz) {
-        window?.let { RefreshRateLock.acquire(it, targetHz) }
-        onDispose { window?.let(RefreshRateLock::release) }
-    }
-}
+fun RequestLowRefreshRate(@Suppress("UNUSED_PARAMETER") targetHz: Float = 60f) = Unit

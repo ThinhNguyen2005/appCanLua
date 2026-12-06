@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,8 +79,24 @@ import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ui.util.BottomBarVisibility
 import com.giathinh.canlua.util.HapticUtil
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+/**
+ * Tracks whether an actionable Undo snackbar/toast is currently visible so fullscreen ads
+ * never interrupt the user during a reversible action window.
+ */
+object UndoWindowTracker {
+    private val _isUndoVisible = MutableStateFlow(false)
+    val isUndoVisible: StateFlow<Boolean> = _isUndoVisible.asStateFlow()
+
+    internal fun setUndoVisible(active: Boolean) {
+        _isUndoVisible.value = active
+    }
+}
 
 private const val TOAST_SUCCESS_MS = 2_200L
 private const val TOAST_INFO_MS = 2_200L
@@ -106,6 +123,14 @@ class AppToastController internal constructor(
 ) {
     fun show(message: AppToastMessage) {
         state.value = message
+        UndoWindowTracker.setUndoVisible(
+            message.isUndo && message.actionLabel != null && message.onAction != null
+        )
+    }
+
+    fun dismiss() {
+        state.value = null
+        UndoWindowTracker.setUndoVisible(false)
     }
 
     fun success(
@@ -113,6 +138,20 @@ class AppToastController internal constructor(
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null
     ) = show(AppToastMessage(text, AppToastVariant.SUCCESS, actionLabel = actionLabel, onAction = onAction))
+
+    fun undo(
+        text: String,
+        actionLabel: String,
+        onAction: () -> Unit
+    ) = show(
+        AppToastMessage(
+            text = text,
+            variant = AppToastVariant.SUCCESS,
+            actionLabel = actionLabel,
+            onAction = onAction,
+            isUndo = true
+        )
+    )
 
     fun info(
         text: String,
@@ -141,7 +180,8 @@ data class AppToastMessage(
     /** Unique để LaunchedEffect re-trigger khi hiện lại cùng text. */
     val id: Long = System.nanoTime(),
     val actionLabel: String? = null,
-    val onAction: (() -> Unit)? = null
+    val onAction: (() -> Unit)? = null,
+    val isUndo: Boolean = false
 )
 
 val LocalAppToast = compositionLocalOf<AppToastController> {
@@ -180,7 +220,15 @@ fun AppToastHost(
         }
 
         val current = state.value
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { UndoWindowTracker.setUndoVisible(false) }
+        }
         LaunchedEffect(current?.id) {
+            val undoActive = current != null &&
+                current.isUndo &&
+                current.actionLabel != null &&
+                current.onAction != null
+            UndoWindowTracker.setUndoVisible(undoActive)
             if (current != null) {
                 triggerToastHaptic(context, current.variant)
                 val durationMs = toastDurationMs(
@@ -188,7 +236,9 @@ fun AppToastHost(
                     hasAction = current.actionLabel != null && current.onAction != null
                 )
                 delay(durationMs)
-                if (state.value?.id == current.id) state.value = null
+                if (state.value?.id == current.id) {
+                    controller.dismiss()
+                }
             }
         }
 
@@ -218,7 +268,7 @@ fun AppToastHost(
             current?.let { message ->
                 ToastPill(
                     message = message,
-                    onDismiss = { state.value = null }
+                    onDismiss = { controller.dismiss() }
                 )
             }
         }
@@ -304,7 +354,9 @@ private fun ToastPill(message: AppToastMessage, onDismiss: () -> Unit) {
                 },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = fg),
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
             ) {
                 Text(
                     text = actionLabel,

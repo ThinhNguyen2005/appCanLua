@@ -51,6 +51,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.giathinh.canlua.ads.NativeAdUiState
 import com.giathinh.canlua.ui.component.market.NativeAdCard
 import com.giathinh.canlua.ui.navigation.BottomNavItem
+import com.giathinh.canlua.ui.navigation.navigateSingleTop
 import com.giathinh.canlua.util.HapticUtil
 import com.giathinh.canlua.util.PremiumState
 import com.giathinh.canlua.ui.component.dashboard.AiInsightsCard
@@ -281,7 +282,7 @@ fun FarmerProfileScreenContent(
                             access = dash.aiAccess,
                             onAnalyze = dashboardViewModel::analyzeWithAi,
                             onReset = dashboardViewModel::resetAiAnalysis,
-                            onUpgradeClick = { navController.navigate("premium") }
+                            onUpgradeClick = { navController.navigateSingleTop("premium") }
                         )
                     }
                 }
@@ -334,14 +335,14 @@ fun FarmerProfileScreenContent(
                             isEarlyAdopter = premiumInfo.isEarlyAdopter,
                             onClick = {
                                 HapticUtil.tick(context)
-                                navController.navigate("premium")
+                                navController.navigateSingleTop("premium")
                             }
                         )
                     } else {
                         PremiumUpsellCard(
                             onClick = {
                                 HapticUtil.tick(context)
-                                navController.navigate("premium")
+                                navController.navigateSingleTop("premium")
                             }
                         )
                     }
