@@ -1111,6 +1111,14 @@
     <string name="deleted_cards_restored_toast">Restored slip %1$s</string>
     <string name="deleted_cards_purged_toast">Permanently deleted weigh slip</string>
     <string name="card_detail_pdf_exporting">Generating PDF weigh slip…</string>
+    <string name="action_undo">Undo</string>
+    <string name="card_create_error_toast">Could not create weigh slip. Please try again.</string>
+    <string name="card_detail_location_updated_toast">Field location updated</string>
+    <string name="card_detail_location_failed_toast">Could not get GPS location. Check location permission and try again.</string>
+    <string name="card_mutation_error_locked">This slip is locked. Unlock it before editing.</string>
+    <string name="card_mutation_error_stale">Slip data changed elsewhere. Please refresh and try again.</string>
+    <string name="card_mutation_error_session">Your session changed. Please try again.</string>
+    <string name="card_mutation_error_generic">Could not save changes. Please try again.</string>
 
 </resources>
 

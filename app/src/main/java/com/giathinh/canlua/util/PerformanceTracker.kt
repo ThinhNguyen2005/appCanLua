@@ -1,6 +1,7 @@
 package com.giathinh.canlua.util
 
 import com.giathinh.canlua.BuildConfig
+import android.os.Build
 import android.util.Log
 import android.util.SparseIntArray
 import androidx.activity.ComponentActivity
@@ -13,6 +14,7 @@ import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 
 /**
  * PerformanceTracker - Bộ công cụ quản lý hiệu năng ứng dụng tập trung.
@@ -21,6 +23,10 @@ import kotlinx.coroutines.launch
  */
 object PerformanceTracker {
     private const val TAG = "PerformanceTracker"
+    private const val DEFAULT_REFRESH_RATE_HZ = 60f
+    private const val PERCENTILE_50 = 0.50
+    private const val PERCENTILE_95 = 0.95
+    private const val PERCENTILE_99 = 0.99
     
     // Yếu tố tham chiếu tới Activity hiện tại để thu thập FrameMetrics
     private var activityRef = WeakReference<ComponentActivity>(null)
@@ -45,6 +51,84 @@ object PerformanceTracker {
         val slowFrames: Int,
         val frozenFrames: Int
     )
+
+    data class FrameMetricsSummary(
+        val totalFrames: Int,
+        val slowFramesLegacy16ms: Int,
+        val jankFramesDisplayBudget: Int,
+        val frozenFrames: Int,
+        val p50FrameMs: Int,
+        val p95FrameMs: Int,
+        val p99FrameMs: Int,
+        val budgetMs: Int
+    )
+
+    internal fun summarizeFrameHistogram(
+        size: Int,
+        keyAt: (Int) -> Int,
+        valueAt: (Int) -> Int,
+        refreshRateHz: Float = 60f
+    ): FrameMetricsSummary {
+        val safeHz = if (refreshRateHz.isFinite() && refreshRateHz > 1f) refreshRateHz else 60f
+        val budgetMs = ceil(1000.0 / safeHz).toInt().coerceAtLeast(1)
+        if (size <= 0) {
+            return FrameMetricsSummary(0, 0, 0, 0, 0, 0, 0, budgetMs)
+        }
+
+        val buckets = ArrayList<Pair<Int, Int>>(size)
+        var totalFrames = 0
+        var slowLegacy = 0
+        var jankBudget = 0
+        var frozen = 0
+
+        for (i in 0 until size) {
+            val durationMs = keyAt(i)
+            val frameCount = valueAt(i)
+            if (frameCount <= 0) continue
+            buckets.add(durationMs to frameCount)
+            totalFrames += frameCount
+            if (durationMs > 16) slowLegacy += frameCount
+            if (durationMs > budgetMs) jankBudget += frameCount
+            if (durationMs > 700) frozen += frameCount
+        }
+        if (totalFrames == 0) {
+            return FrameMetricsSummary(0, 0, 0, 0, 0, 0, 0, budgetMs)
+        }
+        buckets.sortBy { it.first }
+
+        fun percentile(p: Double): Int {
+            val targetRank = ceil(totalFrames * p).toInt().coerceIn(1, totalFrames)
+            var cumulative = 0
+            for ((duration, count) in buckets) {
+                cumulative += count
+                if (cumulative >= targetRank) return duration
+            }
+            return buckets.last().first
+        }
+
+        return FrameMetricsSummary(
+            totalFrames = totalFrames,
+            slowFramesLegacy16ms = slowLegacy,
+            jankFramesDisplayBudget = jankBudget,
+            frozenFrames = frozen,
+            p50FrameMs = percentile(PERCENTILE_50),
+            p95FrameMs = percentile(PERCENTILE_95),
+            p99FrameMs = percentile(PERCENTILE_99),
+            budgetMs = budgetMs
+        )
+    }
+
+    private fun currentDisplayRefreshRateHz(): Float {
+        val activity = activityRef.get() ?: return DEFAULT_REFRESH_RATE_HZ
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity.display?.refreshRate ?: DEFAULT_REFRESH_RATE_HZ
+            } else {
+                @Suppress("DEPRECATION")
+                activity.windowManager?.defaultDisplay?.refreshRate ?: DEFAULT_REFRESH_RATE_HZ
+            }
+        }.getOrDefault(DEFAULT_REFRESH_RATE_HZ)
+    }
 
     /**
      * Liên kết Activity hiện tại vào Tracker khi Activity được khởi tạo.
@@ -141,31 +225,35 @@ object PerformanceTracker {
             
             // Lấy dữ liệu rớt khung hình nhanh trên Main Thread (chỉ extract data)
             val totalDurationArray = stopFrameTracking()
-            
+            val refreshRateHz = currentDisplayRefreshRateHz()
+
             // Đẩy toàn bộ tính toán mảng và Firebase Trace dừng sang Background Thread
             CoroutineScope(Dispatchers.Default).launch {
                 try {
                     if (totalDurationArray != null) {
-                        var totalFrames = 0
-                        var slowFrames = 0
-                        var frozenFrames = 0
-                        
-                        for (i in 0 until totalDurationArray.size()) {
-                            val durationMs = totalDurationArray.keyAt(i)
-                            val frameCount = totalDurationArray.valueAt(i)
-                            totalFrames += frameCount
-                            
-                            if (durationMs > 16) slowFrames += frameCount
-                            if (durationMs > 700) frozenFrames += frameCount
-                        }
-                        
-                        trace.putMetric("total_frames", totalFrames.toLong())
-                        trace.putMetric("slow_frames", slowFrames.toLong())
-                        trace.putMetric("frozen_frames", frozenFrames.toLong())
-                        
-                        if (totalFrames > 0) {
-                            val slowPercent = slowFrames.toFloat() / totalFrames * 100
-                            Log.d(TAG, "[$traceKey] Total: $totalFrames | Slow: $slowFrames (${String.format(java.util.Locale.US, "%.1f", slowPercent)}%) | Frozen: $frozenFrames")
+                        val summary = summarizeFrameHistogram(
+                            size = totalDurationArray.size(),
+                            keyAt = { idx -> totalDurationArray.keyAt(idx) },
+                            valueAt = { idx -> totalDurationArray.valueAt(idx) },
+                            refreshRateHz = refreshRateHz
+                        )
+                        trace.putMetric("total_frames", summary.totalFrames.toLong())
+                        trace.putMetric("slow_frames", summary.slowFramesLegacy16ms.toLong())
+                        trace.putMetric("jank_budget_frames", summary.jankFramesDisplayBudget.toLong())
+                        trace.putMetric("frozen_frames", summary.frozenFrames.toLong())
+                        trace.putMetric("p50_frame_ms", summary.p50FrameMs.toLong())
+                        trace.putMetric("p95_frame_ms", summary.p95FrameMs.toLong())
+                        trace.putMetric("p99_frame_ms", summary.p99FrameMs.toLong())
+                        trace.putMetric("refresh_hz", refreshRateHz.toLong())
+
+                        if (summary.totalFrames > 0) {
+                            val jankPercent = summary.jankFramesDisplayBudget.toFloat() / summary.totalFrames * 100
+                            Log.d(
+                                TAG,
+                                "[$traceKey] Total: ${summary.totalFrames} | Jank(>${summary.budgetMs}ms): " +
+                                    "${summary.jankFramesDisplayBudget} (${String.format(java.util.Locale.US, "%.1f", jankPercent)}%) | " +
+                                    "p95=${summary.p95FrameMs}ms p99=${summary.p99FrameMs}ms | Frozen: ${summary.frozenFrames}"
+                            )
                         }
                     }
                     trace.stop()

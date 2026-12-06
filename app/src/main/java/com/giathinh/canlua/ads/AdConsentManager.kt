@@ -10,9 +10,12 @@ import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.FormError
 import com.google.android.ump.UserMessagingPlatform
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -46,6 +49,96 @@ interface ConsentProvider {
     fun showPrivacyOptionsForm(activity: Activity, onDismissed: ((FormError?) -> Unit)? = null)
 }
 
+internal data class MobileAdsInitTiming(
+    val pollIntervalMs: Long = INIT_POLL_INTERVAL_MS,
+    val maxPollAttempts: Int = MAX_INIT_POLL_ATTEMPTS,
+    val retryBackoffMs: Long = INIT_RETRY_BACKOFF_MS,
+    val maxRetries: Int = MAX_INIT_RETRIES,
+) {
+    companion object {
+        const val INIT_POLL_INTERVAL_MS = 250L
+        const val MAX_INIT_POLL_ATTEMPTS = 12
+        const val INIT_RETRY_BACKOFF_MS = 1_000L
+        const val MAX_INIT_RETRIES = 2
+    }
+}
+
+internal interface MobileAdsInitDriver {
+    fun isInitialized(): Boolean
+    fun initialize(onComplete: (String) -> Unit)
+    fun logInfo(message: String) = Unit
+    fun logWarn(message: String) = Unit
+    fun logError(message: String, error: Throwable) = Unit
+}
+
+/**
+ * Coordinates GMA Next-Gen SDK initialization. Some devices fire the init callback while the
+ * internal core adapter is still in `INITIALIZING`; this coordinator polls briefly for completion
+ * and retries before resetting back to [MobileAdsSdkState.NotInitialized].
+ */
+internal class MobileAdsInitCoordinator(
+    private val scope: CoroutineScope,
+    private val sdkState: MutableStateFlow<MobileAdsSdkState>,
+    private val driver: MobileAdsInitDriver,
+    private val timing: MobileAdsInitTiming = MobileAdsInitTiming(),
+) {
+    private val initRequested = AtomicBoolean(false)
+
+    fun ensureInitialized() {
+        if (sdkState.value is MobileAdsSdkState.Ready || !initRequested.compareAndSet(false, true)) return
+        sdkState.value = MobileAdsSdkState.Initializing
+        driver.logInfo("Initializing Google Mobile Ads Next-Gen SDK...")
+        scope.launch {
+            runInitSequence()
+        }
+    }
+
+    private suspend fun runInitSequence() {
+        var ready = false
+        try {
+            for (attempt in 0..timing.maxRetries) {
+                val callbackDetail = awaitSdkCallback()
+                ready = driver.isInitialized() || waitForAdapterCompletion()
+                if (ready) break
+
+                driver.logWarn("MobileAds init attempt ${attempt + 1} incomplete: $callbackDetail")
+                if (attempt < timing.maxRetries) {
+                    delay(timing.retryBackoffMs)
+                }
+            }
+            if (ready) {
+                sdkState.value = MobileAdsSdkState.Ready
+                driver.logInfo("Google Mobile Ads initialized successfully.")
+            } else {
+                sdkState.value = MobileAdsSdkState.NotInitialized
+                initRequested.set(false)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            driver.logError("Error initializing MobileAds", e)
+            sdkState.value = MobileAdsSdkState.NotInitialized
+            initRequested.set(false)
+        }
+    }
+
+    private suspend fun awaitSdkCallback(): String {
+        val callbackReceived = CompletableDeferred<String>()
+        driver.initialize { summary ->
+            callbackReceived.complete(summary)
+        }
+        return callbackReceived.await()
+    }
+
+    private suspend fun waitForAdapterCompletion(): Boolean {
+        repeat(timing.maxPollAttempts) {
+            delay(timing.pollIntervalMs)
+            if (driver.isInitialized()) return true
+        }
+        return false
+    }
+}
+
 /**
  * Quản lý sự đồng thuận quyền riêng tư (UMP - User Messaging Platform)
  * và khởi tạo Google Mobile Ads (GMA) Next-Gen SDK.
@@ -53,7 +146,8 @@ interface ConsentProvider {
  * Đảm bảo:
  *  - Luôn kiểm tra consent trước khi request quảng cáo (luồng UMP chính thức:
  *    requestConsentInfoUpdate -> loadAndShowConsentFormIfRequired -> showPrivacyOptionsForm).
- *  - Chỉ đánh dấu Ready trong callback hoàn tất khởi tạo thật sự của SDK.
+ *  - Chỉ đánh dấu Ready khi MobileAds.isInitialized thật sự true (kể cả khi callback
+ *    trên cold start nổ lúc adapter lõi còn INITIALIZING).
  *  - App ID nhất quán: cùng một giá trị BuildConfig.ADMOB_APP_ID được truyền vào
  *    MobileAds.initialize và manifest placeholder APPLICATION_ID.
  *  - Debug dùng test ID chính thức của Google; release lấy ID thật từ local.properties
@@ -76,7 +170,34 @@ class AdConsentManager @Inject constructor(
     override val sdkState = MutableStateFlow<MobileAdsSdkState>(MobileAdsSdkState.NotInitialized)
 
     private var consentInformation: ConsentInformation? = null
-    private val initRequested = AtomicBoolean(false)
+    private val consentRequestInFlight = AtomicBoolean(false)
+
+    private val initCoordinator = MobileAdsInitCoordinator(
+        scope = appScope,
+        sdkState = sdkState,
+        driver = object : MobileAdsInitDriver {
+            override fun isInitialized(): Boolean = MobileAds.isInitialized
+
+            override fun initialize(onComplete: (String) -> Unit) {
+                val initConfig = InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build()
+                MobileAds.initialize(appContext, initConfig) { status ->
+                    onComplete(status.adapterStatusMap.toString())
+                }
+            }
+
+            override fun logInfo(message: String) {
+                android.util.Log.i(TAG, message)
+            }
+
+            override fun logWarn(message: String) {
+                android.util.Log.w(TAG, message)
+            }
+
+            override fun logError(message: String, error: Throwable) {
+                android.util.Log.e(TAG, message, error)
+            }
+        },
+    )
 
     /** Test ID chính thức của Google cho debug; release override bằng ID thật (BuildConfig). */
     override val adUnitId: String =
@@ -91,6 +212,15 @@ class AdConsentManager @Inject constructor(
      */
     fun gatherConsent(activity: Activity, onConsentCompleted: ((Boolean) -> Unit)? = null) {
         val info = UserMessagingPlatform.getConsentInformation(activity).also { consentInformation = it }
+
+        // Kiểm tra ngay trạng thái hiện tại (nếu phiên trước đã có consent)
+        if (info.canRequestAds()) {
+            canRequestAds.value = true
+            initializeMobileAds()
+        }
+
+        if (!consentRequestInFlight.compareAndSet(false, true)) return
+
         val params = ConsentRequestParameters.Builder().build()
 
         info.requestConsentInfoUpdate(
@@ -98,6 +228,7 @@ class AdConsentManager @Inject constructor(
             params,
             {
                 UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { formError ->
+                    consentRequestInFlight.set(false)
                     if (formError != null) {
                         android.util.Log.w(TAG, "Consent form error: [${formError.errorCode}] ${formError.message}")
                     }
@@ -106,18 +237,13 @@ class AdConsentManager @Inject constructor(
                 }
             },
             { requestConsentError ->
+                consentRequestInFlight.set(false)
                 android.util.Log.w(TAG, "Consent request error: [${requestConsentError.errorCode}] ${requestConsentError.message}")
                 // Theo mẫu chính thức của Google: vẫn dùng consent của phiên trước nếu có.
                 updateConsentState(info)
                 onConsentCompleted?.invoke(info.canRequestAds())
             }
         )
-
-        // Kiểm tra ngay trạng thái hiện tại (nếu phiên trước đã có consent)
-        if (info.canRequestAds()) {
-            canRequestAds.value = true
-            initializeMobileAds()
-        }
     }
 
     private fun updateConsentState(info: ConsentInformation) {
@@ -137,35 +263,10 @@ class AdConsentManager @Inject constructor(
 
     /**
      * Khởi tạo Google Mobile Ads Next-Gen SDK — tối đa MỘT lần khởi tạo đang chạy.
-     * Chỉ chuyển sang Ready trong callback onAdapterInitializationComplete (API thật:
-     * MobileAds.initialize(context, config, OnAdapterInitializationCompleteListener)).
      * Native Validator được giữ NGUYÊN trạng thái bật mặc định (không gọi setNativeValidatorDisabled()).
      */
     override fun initializeMobileAds() {
-        if (sdkState.value is MobileAdsSdkState.Ready || !initRequested.compareAndSet(false, true)) return
-        sdkState.value = MobileAdsSdkState.Initializing
-
-        android.util.Log.i(TAG, "Initializing Google Mobile Ads Next-Gen SDK...")
-        appScope.launch {
-            try {
-                val initConfig = InitializationConfig.Builder(BuildConfig.ADMOB_APP_ID).build()
-                MobileAds.initialize(appContext, initConfig) { status ->
-                    if (MobileAds.isInitialized) {
-                        sdkState.value = MobileAdsSdkState.Ready
-                        android.util.Log.i(TAG, "Google Mobile Ads initialized successfully.")
-                    } else {
-                        // Khôi phục khả năng thử lại ở lần gatherConsent/consent-change kế tiếp.
-                        sdkState.value = MobileAdsSdkState.NotInitialized
-                        initRequested.set(false)
-                        android.util.Log.w(TAG, "MobileAds init completed but not initialized: ${status.adapterStatusMap}")
-                    }
-                }
-            } catch (e: Exception) {
-                android.util.Log.e(TAG, "Error initializing MobileAds", e)
-                sdkState.value = MobileAdsSdkState.NotInitialized
-                initRequested.set(false)
-            }
-        }
+        initCoordinator.ensureInitialized()
     }
 
     /**

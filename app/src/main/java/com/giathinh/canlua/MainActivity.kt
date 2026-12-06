@@ -56,6 +56,7 @@ import com.giathinh.canlua.util.LocaleUtil
 import com.giathinh.canlua.util.PerformanceTracker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 private const val ROOT_ROUTE_SPLASH = "splash"
@@ -64,8 +65,8 @@ private const val ROOT_ROUTE_PROFILE_SETUP = "profile_setup"
 private const val ROOT_ROUTE_MAIN = "main"
 private const val ROOT_ROUTE_MAIN_PATTERN = "main?cardId={cardId}"
 private const val KEY_PENDING_DEEPLINK = "pending_deeplink_card_id"
-private const val ROOT_ENTER_DURATION_MS = 260
-private const val ROOT_EXIT_DURATION_MS = 180
+private const val ROOT_ENTER_DURATION_MS = 220
+private const val ROOT_EXIT_DURATION_MS = 160
 private const val ROOT_ENTER_INITIAL_SCALE = 0.97f
 private const val SPLASH_EXIT_DURATION_MS = 200L
 
@@ -75,6 +76,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var initViewModel: InitViewModel
     private lateinit var authViewModel: AuthViewModel
     private val pendingDeeplinkCardId = MutableStateFlow<String?>(null)
+    private val hasReportedFullyDrawn = AtomicBoolean(false)
 
     @Inject
     lateinit var adConsentManager: AdConsentManager
@@ -147,6 +149,13 @@ class MainActivity : AppCompatActivity() {
             val isGuestMode by settingsViewModel.isGuestMode.collectAsStateWithLifecycle()
             val isDataReady by initViewModel.isDataReady.collectAsStateWithLifecycle()
             val pendingCardId by pendingDeeplinkCardId.collectAsStateWithLifecycle()
+            val isFullyReady = isDataReady && (!authState.isSignedIn || authState.needsProfileSetup != null)
+
+            LaunchedEffect(isFullyReady) {
+                if (isFullyReady && hasReportedFullyDrawn.compareAndSet(false, true)) {
+                    runCatching { reportFullyDrawn() }
+                }
+            }
 
             LaunchedEffect(language) {
                 LocaleUtil.applyLanguage(this@MainActivity, language)
@@ -183,6 +192,16 @@ class MainActivity : AppCompatActivity() {
         extractShareCardId(intent)?.let { cardId ->
             pendingDeeplinkCardId.value = cardId
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        interstitialAdManager.onAppForegrounded()
+    }
+
+    override fun onStop() {
+        interstitialAdManager.onAppBackgrounded()
+        super.onStop()
     }
 
     override fun onDestroy() {

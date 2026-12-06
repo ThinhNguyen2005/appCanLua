@@ -259,10 +259,13 @@ class WeightInputViewModel @Inject constructor(
     fun updateCardMoisture(cardId: Long, moisturePercent: Double) =
         updateCardField(cardId) { it.copy(moisturePercent = moisturePercent) }
 
-    fun toggleCardLock(cardId: Long) {
+    fun toggleCardLock(cardId: Long, onLockedChanged: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
             val card = repository.getCardById(cardId) ?: return@launch
-            repository.setCardLocked(cardId, card.revision, !card.isLocked)
+            val result = repository.setCardLocked(cardId, card.revision, !card.isLocked)
+            if (result is com.giathinh.canlua.domain.CardMutationResult.Success) {
+                onLockedChanged?.invoke(result.card.isLocked)
+            }
         }
     }
 

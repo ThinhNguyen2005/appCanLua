@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -60,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.giathinh.canlua.ads.InterstitialTrigger
 import com.giathinh.canlua.ads.LocalInterstitialAdManager
 import com.giathinh.canlua.ui.component.BottomBarItemSpec
 import com.giathinh.canlua.ui.component.CreateCardBottomSheet
@@ -520,6 +520,7 @@ private fun QuickCreateCardHost(
     val appToast = LocalAppToast.current
     val interstitialAdManager = LocalInterstitialAdManager.current
     val suggestedVarieties by cardListViewModel.suggestedRiceVarieties.collectAsStateWithLifecycle()
+    val isCreatingCard by cardListViewModel.isCreatingCard.collectAsStateWithLifecycle()
     val defaultRoleLabel = if (isTrader) {
         stringResource(com.giathinh.canlua.R.string.trader)
     } else {
@@ -527,11 +528,44 @@ private fun QuickCreateCardHost(
     }
     val ownerName = profileName.takeIf { it.isNotBlank() } ?: defaultRoleLabel
     val cardCreatedMsg = stringResource(com.giathinh.canlua.R.string.card_created_toast)
+    val cardCreateErrorMsg = stringResource(com.giathinh.canlua.R.string.card_create_error_toast)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnNavigateToScale by rememberUpdatedState(onNavigateToScale)
+
+    LaunchedEffect(cardListViewModel, isPremium, isTrader, hasGpsRegion) {
+        cardListViewModel.createCardEvents.collect { event ->
+            when (event) {
+                is com.giathinh.canlua.ui.viewmodel.CreateCardEvent.Success -> {
+                    if (!isPremium) {
+                        PremiumState.incrementDailyCreated(context)
+                    }
+                    AnalyticsHelper.cardCreated(
+                        role = if (isTrader) "TRADER" else "FARMER",
+                        hasGps = hasGpsRegion
+                    )
+                    interstitialAdManager?.recordMeaningfulTaskCompleted(
+                        taskKey = "card_created:${event.cardId}",
+                        role = if (isTrader) "TRADER" else "FARMER",
+                        taskType = "card_created",
+                    )
+                    appToast.success(cardCreatedMsg)
+                    BottomBarVisibility.reset()
+                    currentOnDismiss()
+                    currentOnNavigateToScale()
+                }
+                is com.giathinh.canlua.ui.viewmodel.CreateCardEvent.Error -> {
+                    appToast.error(cardCreateErrorMsg)
+                }
+            }
+        }
+    }
 
     CreateCardBottomSheet(
         ownerName = ownerName,
         suggestedVarieties = suggestedVarieties,
         mode = if (isTrader) CreateCardMode.TRADER else CreateCardMode.FARMER,
+        isSubmitting = isCreatingCard,
+        dismissOnSubmit = false,
         onDismiss = onDismiss,
         onCreate = { counterpartyName, counterpartyPhone, variety, season, moisture, price, deposit, cccd, impurityWeight, recordLocation ->
             val cardName = if (isTrader) counterpartyName else ownerName
@@ -549,21 +583,6 @@ private fun QuickCreateCardHost(
                 traderPhone = cardTraderPhone,
                 impurityWeight = impurityWeight,
                 recordLocation = recordLocation
-            )
-            if (!isPremium) {
-                PremiumState.incrementDailyCreated(context)
-            }
-            AnalyticsHelper.cardCreated(
-                role = if (isTrader) "TRADER" else "FARMER",
-                hasGps = hasGpsRegion
-            )
-            appToast.success(cardCreatedMsg)
-            BottomBarVisibility.reset()
-            onNavigateToScale()
-            interstitialAdManager?.maybeShow(
-                context = context,
-                trigger = InterstitialTrigger.CARD_CREATED,
-                isTrader = isTrader
             )
         }
     )

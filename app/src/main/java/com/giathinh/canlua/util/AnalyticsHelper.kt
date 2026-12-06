@@ -97,6 +97,12 @@ object AnalyticsHelper {
         crashlytics.log(message)
     }
 
+    /** Log external structured event bundle (e.g., from AdTelemetryLogger). */
+    fun logExternalEvent(eventName: String, params: Bundle) {
+        if (!::analytics.isInitialized) return
+        analytics.logEvent(eventName, params)
+    }
+
     private fun log(eventName: String, paramsBuilder: Bundle.() -> Unit = {}) {
         if (!::analytics.isInitialized) return
         val params = Bundle().apply(paramsBuilder)

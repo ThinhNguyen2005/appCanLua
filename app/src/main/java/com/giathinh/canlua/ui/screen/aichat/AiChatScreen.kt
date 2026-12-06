@@ -109,12 +109,14 @@ private const val AI_CHAT_AD_CADENCE = 6
 
 /**
  * Chọn duy nhất 1 vị trí neo (index tin nhắn) cho NativeAdCard trong luồng AI Chat:
- * - Màn chào (<= 1 tin): hiển thị sau tin chào (index 0).
- * - Giai đoạn đầu hỏi đáp (2..5 tin): không chèn quảng cáo để tránh gián đoạn.
+ * - Giai đoạn đầu / màn chào (< 6 tin nhắn): mặc định không chèn quảng cáo để không làm gián đoạn luồng hỏi đáp.
  * - Cuộc trò chuyện dài (>= 6 tin): đặt sau mốc 6 tin nhắn gần nhất để không gắn trùng NativeAd.
  */
-internal fun computeAiChatAdAnchorIndex(messageCount: Int): Int? = when {
-    messageCount <= 1 -> 0
+internal fun computeAiChatAdAnchorIndex(
+    messageCount: Int,
+    allowWelcomeSlot: Boolean = false
+): Int? = when {
+    messageCount <= 1 -> if (allowWelcomeSlot) 0 else null
     messageCount < AI_CHAT_AD_CADENCE -> null
     else -> ((messageCount / AI_CHAT_AD_CADENCE) * AI_CHAT_AD_CADENCE) - 1
 }

@@ -3,8 +3,12 @@ package com.giathinh.canlua.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.giathinh.canlua.data.model.Card
+import com.giathinh.canlua.domain.CardError
+import com.giathinh.canlua.domain.CardMutationResult
 import com.giathinh.canlua.repository.SyncableCardRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -12,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -34,6 +39,7 @@ enum class CardQuickFilter {
     UNPAID
 }
 
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class CardListViewModel @Inject constructor(
     private val repository: SyncableCardRepository,
@@ -80,6 +86,12 @@ class CardListViewModel @Inject constructor(
     private val _deleteEvents = MutableSharedFlow<DeleteCardEvent>()
     val deleteEvents = _deleteEvents.asSharedFlow()
 
+    private val _isCreatingCard = MutableStateFlow(false)
+    val isCreatingCard: StateFlow<Boolean> = _isCreatingCard.asStateFlow()
+
+    private val _createCardEvents = MutableSharedFlow<CreateCardEvent>(extraBufferCapacity = 4)
+    val createCardEvents = _createCardEvents.asSharedFlow()
+
     private val _selectedVarietyFilter = MutableStateFlow<String?>(null)
     val selectedVarietyFilter: StateFlow<String?> = _selectedVarietyFilter.asStateFlow()
 
@@ -92,12 +104,15 @@ class CardListViewModel @Inject constructor(
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    private val debouncedSearchQuery = _searchQuery
+        .debounce { query -> if (query.isBlank()) 0L else 150L }
+
     val cards: StateFlow<List<Card>> = combine(
         repository.getAllCards(),
         _selectedVarietyFilter,
         _selectedSeasonFilter,
         _quickFilter,
-        _searchQuery
+        debouncedSearchQuery
     ) { all, variety, season, quick, query ->
         val normalizedQuery = query.trim()
         all.filter { card ->
@@ -154,6 +169,7 @@ class CardListViewModel @Inject constructor(
         _searchQuery.value = ""
     }
 
+    @Suppress("LongParameterList")
     fun createNewCard(
         name: String,
         cccd: String?,
@@ -167,50 +183,72 @@ class CardListViewModel @Inject constructor(
         impurityWeight: Double = 0.0,
         recordLocation: Boolean = false
     ) {
+        val trimmedName = name.trim()
+        if (trimmedName.isBlank()) return
+        if (!_isCreatingCard.compareAndSet(false, true)) return
+
         viewModelScope.launch {
-            val trimmedName = name.trim()
-            if (trimmedName.isBlank()) return@launch
+            try {
+                val geo = if (recordLocation) {
+                    runCatching { locationProvider.getCurrentLocation(forceFresh = true) }.getOrNull()
+                } else null
+                val address = geo?.let {
+                    runCatching { locationProvider.reverseGeocode(it.lat, it.lon) }.getOrNull()
+                }.orEmpty()
 
-            val geo = if (recordLocation) {
-                runCatching { locationProvider.getCurrentLocation(forceFresh = true) }.getOrNull()
-            } else null
-            val address = geo?.let {
-                runCatching { locationProvider.reverseGeocode(it.lat, it.lon) }.getOrNull()
-            }.orEmpty()
+                val defaults = settingsRepository.getWeighDefaults()
+                val computedBagWeight = com.giathinh.canlua.domain.WeighDefaultsResolver.normalizeBagRule(
+                    isSampling = defaults.bagMethodIsSampling,
+                    sampleCount = defaults.bagSampleCount,
+                    sampleTotalWeight = defaults.bagSampleTotalWeight,
+                    fallbackBagWeight = 1.0 / 8.0
+                ).bagWeight
 
-            val defaults = settingsRepository.getWeighDefaults()
-            val computedBagWeight = com.giathinh.canlua.domain.WeighDefaultsResolver.normalizeBagRule(
-                isSampling = defaults.bagMethodIsSampling,
-                sampleCount = defaults.bagSampleCount,
-                sampleTotalWeight = defaults.bagSampleTotalWeight,
-                fallbackBagWeight = 1.0 / 8.0
-            ).bagWeight
-
-            val newCard = Card(
-                name = trimmedName,
-                cccd = cccd,
-                traderName = traderName.trim(),
-                date = Date(),
-                pricePerKg = pricePerKg,
-                depositAmount = depositAmount,
-                riceVariety = riceVariety,
-                moisturePercent = moisturePercent,
-                seasonLabel = seasonLabel,
-                latitude = geo?.lat,
-                longitude = geo?.lon,
-                traderPhone = traderPhone.trim(),
-                fieldAddress = address,
-                bagWeight = computedBagWeight,
-                impurityWeight = impurityWeight,
-                impurityIsPercent = defaults.impurityIsPercent,
-                bagMethodIsSampling = defaults.bagMethodIsSampling,
-                bagSampleCount = defaults.bagSampleCount,
-                bagSampleTotalWeight = defaults.bagSampleTotalWeight,
-                weightInputMode = defaults.weightInputMode
-            )
-            // Tạo phiếu + cọc trong MỘT transaction (idempotent theo operationId).
-            repository.createCardWithDeposit(newCard, depositAmount, java.util.UUID.randomUUID().toString())
+                val newCard = Card(
+                    name = trimmedName,
+                    cccd = cccd,
+                    traderName = traderName.trim(),
+                    date = Date(),
+                    pricePerKg = pricePerKg,
+                    depositAmount = depositAmount,
+                    riceVariety = riceVariety,
+                    moisturePercent = moisturePercent,
+                    seasonLabel = seasonLabel,
+                    latitude = geo?.lat,
+                    longitude = geo?.lon,
+                    traderPhone = traderPhone.trim(),
+                    fieldAddress = address,
+                    bagWeight = computedBagWeight,
+                    impurityWeight = impurityWeight,
+                    impurityIsPercent = defaults.impurityIsPercent,
+                    bagMethodIsSampling = defaults.bagMethodIsSampling,
+                    bagSampleCount = defaults.bagSampleCount,
+                    bagSampleTotalWeight = defaults.bagSampleTotalWeight,
+                    weightInputMode = defaults.weightInputMode
+                )
+                // Tạo phiếu + cọc trong MỘT transaction (idempotent theo operationId).
+                val result = repository.createCardWithDeposit(
+                    newCard,
+                    depositAmount,
+                    java.util.UUID.randomUUID().toString()
+                )
+                when (result) {
+                    is CardMutationResult.Success -> _createCardEvents.emit(CreateCardEvent.Success(result.card.id))
+                    is CardMutationResult.Failure -> _createCardEvents.emit(CreateCardEvent.Error(result.error))
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                _createCardEvents.emit(CreateCardEvent.Error(null))
+            } finally {
+                _isCreatingCard.value = false
+            }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        nativeAdLoaderManager.destroyAd(NativeAdPlacement.CARD_LIST)
     }
 
     fun deleteCard(card: Card) {
@@ -224,6 +262,11 @@ class CardListViewModel @Inject constructor(
             _deleteEvents.emit(event)
         }
     }
+}
+
+sealed interface CreateCardEvent {
+    data class Success(val cardId: Long) : CreateCardEvent
+    data class Error(val error: CardError?) : CreateCardEvent
 }
 
 sealed interface DeleteCardEvent {

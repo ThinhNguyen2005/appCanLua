@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
 import com.giathinh.canlua.ui.motion.AppMotion
 
-private const val TAB_FADE_IN_MS = 220
-private const val TAB_FADE_OUT_MS = 140
+private const val TAB_FADE_IN_MS = 180
+private const val TAB_FADE_OUT_MS = 120
 private const val TAB_NUDGE_DIVISOR = 14
 
 private const val DRILL_SLIDE_DIVISOR = 4
@@ -25,7 +25,7 @@ private const val DRILL_PARALLAX_DIVISOR = 12
 private const val DRILL_EXIT_SCALE = 0.97f
 private const val DRILL_POP_EXIT_SCALE = 0.94f
 
-private const val UTILITY_DURATION_MS = 250
+private const val UTILITY_DURATION_MS = 210
 private const val UTILITY_SLIDE_DIVISOR = 10
 
 private val UTILITY_ROUTES = setOf("premium", "feedback")

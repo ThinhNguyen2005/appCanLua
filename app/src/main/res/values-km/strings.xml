@@ -1108,5 +1108,13 @@
     <string name="deleted_cards_restored_toast">បានស្ដារប័ណ្ណ %1$s ឡើងវិញ</string>
     <string name="deleted_cards_purged_toast">បានលុបប័ណ្ណថ្លឹងជាអចិន្ត្រៃយ៍</string>
     <string name="card_detail_pdf_exporting">កំពុងបង្កើតឯកសារ PDF ប័ណ្ណថ្លឹង…</string>
+    <string name="action_undo">មិនធ្វើវិញ</string>
+    <string name="card_create_error_toast">មិនអាចបង្កើតប័ណ្ណថ្លឹងបានទេ។ សូមព្យាយាមម្ដងទៀត។</string>
+    <string name="card_detail_location_updated_toast">បានធ្វើបច្ចុប្បន្នភាពទីតាំងស្រែ</string>
+    <string name="card_detail_location_failed_toast">មិនអាចទទួលទីតាំង GPS បានទេ។ សូមពិនិត្យសិទ្ធិទីតាំង ហើយសាកល្បងម្ដងទៀត។</string>
+    <string name="card_mutation_error_locked">ប័ណ្ណនេះត្រូវបានចាក់សោ។ សូមដោះសោមុនពេលកែសម្រួល។</string>
+    <string name="card_mutation_error_stale">ទិន្នន័យប័ណ្ណទើបតែបានផ្លាស់ប្ដូរ។ សូមផ្ទុកឡើងវិញហើយព្យាយាមម្ដងទៀត។</string>
+    <string name="card_mutation_error_session">វគ្គចូលគណនីបានផ្លាស់ប្ដូរ។ សូមព្យាយាមម្ដងទៀត។</string>
+    <string name="card_mutation_error_generic">មិនអាចរក្សាទុកការផ្លាស់ប្ដូរបានទេ។ សូមព្យាយាមម្ដងទៀត។</string>
 
 </resources>

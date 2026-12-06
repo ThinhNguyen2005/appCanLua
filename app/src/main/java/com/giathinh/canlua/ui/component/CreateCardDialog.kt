@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -138,7 +139,9 @@ fun CreateCardBottomSheet(
         impurityWeight: Double,
         recordLocation: Boolean
     ) -> Unit,
-    mode: CreateCardMode = CreateCardMode.FARMER
+    mode: CreateCardMode = CreateCardMode.FARMER,
+    isSubmitting: Boolean = false,
+    dismissOnSubmit: Boolean = true
 ) {
     val context = LocalContext.current
     val appToast = LocalAppToast.current
@@ -429,11 +432,15 @@ fun CreateCardBottomSheet(
             }
 
             CreateCardSheetFooter(
+                isSubmitting = isSubmitting,
                 onDismiss = {
-                    HapticUtil.tick(context)
-                    onDismiss()
+                    if (!isSubmitting) {
+                        HapticUtil.tick(context)
+                        onDismiss()
+                    }
                 },
                 onSubmit = {
+                    if (isSubmitting) return@CreateCardSheetFooter
                     if (!validation.isValid) {
                         showErrors = true
                         shakeTrigger++
@@ -453,7 +460,9 @@ fun CreateCardBottomSheet(
                             impurityWeightRaw.toDoubleOrNull() ?: 0.0,
                             recordLocation
                         )
-                        onDismiss()
+                        if (dismissOnSubmit) {
+                            onDismiss()
+                        }
                     }
                 }
             )
@@ -1167,7 +1176,8 @@ private fun GpsLocationOptionRow(
 private fun CreateCardSheetFooter(
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSubmitting: Boolean = false
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalDivider(color = AppColors.Divider.copy(alpha = 0.6f))
@@ -1180,6 +1190,7 @@ private fun CreateCardSheetFooter(
         ) {
             OutlinedButton(
                 onClick = onDismiss,
+                enabled = !isSubmitting,
                 modifier = Modifier.heightIn(min = 50.dp),
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, AppColors.Divider)
@@ -1192,6 +1203,7 @@ private fun CreateCardSheetFooter(
             }
             Button(
                 onClick = onSubmit,
+                enabled = !isSubmitting,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp),
@@ -1201,11 +1213,19 @@ private fun CreateCardSheetFooter(
                 ),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        color = AppColors.OnGreenPrimary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.create_card_submit),

@@ -1110,5 +1110,13 @@
     <string name="deleted_cards_restored_toast">已恢复磅单 %1$s</string>
     <string name="deleted_cards_purged_toast">已永久删除磅单</string>
     <string name="card_detail_pdf_exporting">正在生成称重单 PDF…</string>
+    <string name="action_undo">撤销</string>
+    <string name="card_create_error_toast">无法创建称重单，请重试。</string>
+    <string name="card_detail_location_updated_toast">已更新稻田位置</string>
+    <string name="card_detail_location_failed_toast">无法获取 GPS 位置，请检查定位权限后重试。</string>
+    <string name="card_mutation_error_locked">该称重单已锁定，请先解锁再修改。</string>
+    <string name="card_mutation_error_stale">称重单数据已更新，请刷新后重试。</string>
+    <string name="card_mutation_error_session">登录状态已变更，请重试。</string>
+    <string name="card_mutation_error_generic">无法保存更改，请重试。</string>
 
 </resources>

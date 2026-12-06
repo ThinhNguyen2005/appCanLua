@@ -11,8 +11,8 @@ class AdPlacementPolicyTest {
     // ── CardList interleaving ────────────────────────────────────────────────
 
     @Test
-    fun `computeCardListAdAnchorCardId returns null for premium, unloaded ad, or fewer than 3 cards`() {
-        val ids = listOf(10L, 20L, 30L, 40L)
+    fun `computeCardListAdAnchorCardId returns null for premium, unloaded ad, disabled config, or fewer than 8 cards`() {
+        val ids = (1L..10L).toList()
 
         assertNull(
             AdPlacementPolicy.computeCardListAdAnchorCardId(
@@ -32,20 +32,38 @@ class AdPlacementPolicyTest {
         )
         assertNull(
             AdPlacementPolicy.computeCardListAdAnchorCardId(
-                orderedCardIds = listOf(10L, 20L),
+                orderedCardIds = (1L..7L).toList(),
                 isPremium = false,
                 isTrader = false,
                 hasLoadedAd = true,
             ),
         )
+        assertNull(
+            AdPlacementPolicy.computeCardListAdAnchorCardId(
+                orderedCardIds = ids,
+                isPremium = false,
+                isTrader = false,
+                hasLoadedAd = true,
+                config = AdEffectiveConfig(globalKillSwitch = true),
+            ),
+        )
+        assertNull(
+            AdPlacementPolicy.computeCardListAdAnchorCardId(
+                orderedCardIds = ids,
+                isPremium = false,
+                isTrader = false,
+                hasLoadedAd = true,
+                config = AdEffectiveConfig(nativeCardListEnabled = false),
+            ),
+        )
     }
 
     @Test
-    fun `computeCardListAdAnchorCardId places ad after 2nd slip for farmer and 3rd slip for trader`() {
-        val ids = listOf(101L, 102L, 103L, 104L)
+    fun `computeCardListAdAnchorCardId places ad after 8th slip for farmer and trader`() {
+        val ids = (101L..110L).toList()
 
         assertEquals(
-            102L,
+            108L,
             AdPlacementPolicy.computeCardListAdAnchorCardId(
                 orderedCardIds = ids,
                 isPremium = false,
@@ -54,7 +72,7 @@ class AdPlacementPolicyTest {
             ),
         )
         assertEquals(
-            103L,
+            108L,
             AdPlacementPolicy.computeCardListAdAnchorCardId(
                 orderedCardIds = ids,
                 isPremium = false,
@@ -70,7 +88,7 @@ class AdPlacementPolicyTest {
     fun `computePricesAdAnchorIndex handles role anchors and gating`() {
         assertNull(
             AdPlacementPolicy.computePricesAdAnchorIndex(
-                priceCount = 5,
+                priceCount = 10,
                 isPremium = true,
                 isTrader = false,
                 hasLoadedAd = true,
@@ -78,7 +96,7 @@ class AdPlacementPolicyTest {
         )
         assertNull(
             AdPlacementPolicy.computePricesAdAnchorIndex(
-                priceCount = 5,
+                priceCount = 10,
                 isPremium = false,
                 isTrader = true,
                 hasLoadedAd = false,
@@ -86,36 +104,35 @@ class AdPlacementPolicyTest {
         )
         assertNull(
             AdPlacementPolicy.computePricesAdAnchorIndex(
-                priceCount = 2,
+                priceCount = 7,
                 isPremium = false,
                 isTrader = false,
                 hasLoadedAd = true,
+            ),
+        )
+        assertNull(
+            AdPlacementPolicy.computePricesAdAnchorIndex(
+                priceCount = 10,
+                isPremium = false,
+                isTrader = false,
+                hasLoadedAd = true,
+                config = AdEffectiveConfig(nativeMarketPricesEnabled = false),
             ),
         )
 
         assertEquals(
-            2,
+            7,
             AdPlacementPolicy.computePricesAdAnchorIndex(
-                priceCount = 5,
+                priceCount = 8,
                 isPremium = false,
                 isTrader = false,
                 hasLoadedAd = true,
             ),
         )
         assertEquals(
-            3,
+            7,
             AdPlacementPolicy.computePricesAdAnchorIndex(
-                priceCount = 5,
-                isPremium = false,
-                isTrader = true,
-                hasLoadedAd = true,
-            ),
-        )
-        // Trader with exactly 3 prices coerces to last index (2)
-        assertEquals(
-            2,
-            AdPlacementPolicy.computePricesAdAnchorIndex(
-                priceCount = 3,
+                priceCount = 12,
                 isPremium = false,
                 isTrader = true,
                 hasLoadedAd = true,
@@ -126,32 +143,40 @@ class AdPlacementPolicyTest {
     // ── Trader Transactions interleaving ─────────────────────────────────────
 
     @Test
-    fun `computeTraderTransactionsAdAnchorIndex places after 3rd item only when eligible`() {
+    fun `computeTraderTransactionsAdAnchorIndex places after 8th item only when eligible`() {
         assertNull(
             AdPlacementPolicy.computeTraderTransactionsAdAnchorIndex(
-                itemCount = 4,
+                itemCount = 10,
                 isPremium = true,
                 hasLoadedAd = true,
             ),
         )
         assertNull(
             AdPlacementPolicy.computeTraderTransactionsAdAnchorIndex(
-                itemCount = 4,
+                itemCount = 10,
                 isPremium = false,
                 hasLoadedAd = false,
             ),
         )
         assertNull(
             AdPlacementPolicy.computeTraderTransactionsAdAnchorIndex(
-                itemCount = 2,
+                itemCount = 7,
                 isPremium = false,
                 hasLoadedAd = true,
             ),
         )
-        assertEquals(
-            2,
+        assertNull(
             AdPlacementPolicy.computeTraderTransactionsAdAnchorIndex(
-                itemCount = 4,
+                itemCount = 10,
+                isPremium = false,
+                hasLoadedAd = true,
+                config = AdEffectiveConfig(nativeTraderTxEnabled = false),
+            ),
+        )
+        assertEquals(
+            7,
+            AdPlacementPolicy.computeTraderTransactionsAdAnchorIndex(
+                itemCount = 10,
                 isPremium = false,
                 hasLoadedAd = true,
             ),
@@ -161,7 +186,7 @@ class AdPlacementPolicyTest {
     // ── Interstitial frequency & role rules ──────────────────────────────────
 
     @Test
-    fun `shouldShowInterstitial blocks premium, missing consent, or unready ad`() {
+    fun `shouldShowInterstitial blocks premium, missing consent, unready ad, or first session`() {
         assertFalse(
             AdPlacementPolicy.shouldShowInterstitial(
                 isPremium = true,
@@ -198,24 +223,24 @@ class AdPlacementPolicyTest {
                 lastShownMs = 0L,
             ),
         )
-    }
-
-    @Test
-    fun `shouldShowInterstitial enforces farmer cadence 2, cooldown 180s, and cap 4`() {
         assertFalse(
             AdPlacementPolicy.shouldShowInterstitial(
                 isPremium = false,
                 canRequestAds = true,
                 isAdReady = true,
                 isTrader = false,
-                completedActionsSinceLastAd = 1,
+                completedActionsSinceLastAd = 5,
                 sessionShownCount = 0,
-                nowMs = 1_000L,
+                nowMs = 500_000L,
                 lastShownMs = 0L,
+                sessionNumber = 1,
             ),
         )
-        // First show once cadence reached (lastShownMs == 0)
-        assertTrue(
+    }
+
+    @Test
+    fun `shouldShowInterstitial enforces farmer cadence 3, cooldown 180s, and cap 2`() {
+        assertFalse(
             AdPlacementPolicy.shouldShowInterstitial(
                 isPremium = false,
                 canRequestAds = true,
@@ -223,7 +248,20 @@ class AdPlacementPolicyTest {
                 isTrader = false,
                 completedActionsSinceLastAd = 2,
                 sessionShownCount = 0,
-                nowMs = 10_000L,
+                nowMs = 1_000_000L,
+                lastShownMs = 0L,
+            ),
+        )
+        // First eligible show once cadence 3 reached
+        assertTrue(
+            AdPlacementPolicy.shouldShowInterstitial(
+                isPremium = false,
+                canRequestAds = true,
+                isAdReady = true,
+                isTrader = false,
+                completedActionsSinceLastAd = 3,
+                sessionShownCount = 0,
+                nowMs = 1_000_000L,
                 lastShownMs = 0L,
             ),
         )
@@ -234,7 +272,7 @@ class AdPlacementPolicyTest {
                 canRequestAds = true,
                 isAdReady = true,
                 isTrader = false,
-                completedActionsSinceLastAd = 2,
+                completedActionsSinceLastAd = 3,
                 sessionShownCount = 1,
                 nowMs = 189_999L,
                 lastShownMs = 10_000L,
@@ -247,21 +285,21 @@ class AdPlacementPolicyTest {
                 canRequestAds = true,
                 isAdReady = true,
                 isTrader = false,
-                completedActionsSinceLastAd = 2,
+                completedActionsSinceLastAd = 3,
                 sessionShownCount = 1,
                 nowMs = 190_000L,
                 lastShownMs = 10_000L,
             ),
         )
-        // Blocked once session cap 4 reached
+        // Blocked once session cap 2 reached
         assertFalse(
             AdPlacementPolicy.shouldShowInterstitial(
                 isPremium = false,
                 canRequestAds = true,
                 isAdReady = true,
                 isTrader = false,
-                completedActionsSinceLastAd = 2,
-                sessionShownCount = 4,
+                completedActionsSinceLastAd = 3,
+                sessionShownCount = 2,
                 nowMs = 1_000_000L,
                 lastShownMs = 10_000L,
             ),
@@ -269,7 +307,7 @@ class AdPlacementPolicyTest {
     }
 
     @Test
-    fun `shouldShowInterstitial enforces trader cadence 3, cooldown 240s, and cap 3`() {
+    fun `shouldShowInterstitial enforces trader cadence 3, cooldown 240s, and cap 2`() {
         assertFalse(
             AdPlacementPolicy.shouldShowInterstitial(
                 isPremium = false,
@@ -313,7 +351,7 @@ class AdPlacementPolicyTest {
                 isAdReady = true,
                 isTrader = true,
                 completedActionsSinceLastAd = 3,
-                sessionShownCount = 2,
+                sessionShownCount = 1,
                 nowMs = 250_000L,
                 lastShownMs = 10_000L,
             ),
@@ -325,10 +363,72 @@ class AdPlacementPolicyTest {
                 isAdReady = true,
                 isTrader = true,
                 completedActionsSinceLastAd = 3,
-                sessionShownCount = 3,
+                sessionShownCount = 2,
                 nowMs = 1_000_000L,
                 lastShownMs = 10_000L,
             ),
+        )
+    }
+
+    @Test
+    fun `evaluateInterstitial returns explicit block reasons for all M3 safety guards`() {
+        fun eval(
+            trigger: InterstitialTrigger = InterstitialTrigger.CARD_LOCKED_OR_COMPLETED,
+            isUndoWindowActive: Boolean = false,
+            isFullscreenActive: Boolean = false,
+            isAdExpired: Boolean = false,
+            sessionNumber: Int = 2,
+            shownCountIn24h: Int = 0,
+            config: AdEffectiveConfig = AdEffectiveConfig(),
+        ): InterstitialDecision = AdPlacementPolicy.evaluateInterstitial(
+            trigger = trigger,
+            isPremium = false,
+            canRequestAds = true,
+            isAdReady = true,
+            isAdExpired = isAdExpired,
+            isTrader = false,
+            isUndoWindowActive = isUndoWindowActive,
+            isFullscreenActive = isFullscreenActive,
+            sessionNumber = sessionNumber,
+            completedTasksSinceLastAd = 3,
+            sessionShownCount = 0,
+            shownCountIn24h = shownCountIn24h,
+            cooldownElapsedMs = 200_000L,
+            config = config,
+        )
+
+        assertEquals(InterstitialDecision.Allowed, eval())
+        assertEquals(
+            InterstitialDecision.Blocked(AdBlockReason.TRIGGER_DISALLOWED),
+            eval(trigger = InterstitialTrigger.CARD_CREATED),
+        )
+        assertEquals(
+            InterstitialDecision.Blocked(AdBlockReason.UNDO_ACTIVE),
+            eval(isUndoWindowActive = true),
+        )
+        assertEquals(
+            InterstitialDecision.Blocked(AdBlockReason.FULLSCREEN_ACTIVE),
+            eval(isFullscreenActive = true),
+        )
+        assertEquals(
+            InterstitialDecision.Blocked(AdBlockReason.FIRST_SESSION),
+            eval(sessionNumber = 1),
+        )
+        assertEquals(
+            InterstitialDecision.Blocked(AdBlockReason.DAILY_24H_CAP_REACHED),
+            eval(shownCountIn24h = 4),
+        )
+        assertEquals(
+            InterstitialDecision.Blocked(AdBlockReason.KILL_SWITCH),
+            eval(config = AdEffectiveConfig(globalKillSwitch = true)),
+        )
+        assertEquals(
+            InterstitialDecision.Blocked(AdBlockReason.PLACEMENT_DISABLED),
+            eval(config = AdEffectiveConfig(interstitialEnabled = false)),
+        )
+        assertEquals(
+            InterstitialDecision.Blocked(AdBlockReason.AD_EXPIRED),
+            eval(isAdExpired = true),
         )
     }
 }

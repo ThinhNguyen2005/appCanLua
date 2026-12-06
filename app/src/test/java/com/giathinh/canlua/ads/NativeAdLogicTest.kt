@@ -1,15 +1,20 @@
 package com.giathinh.canlua.ads
 
 import com.giathinh.canlua.util.PremiumState
+import com.google.android.libraries.ads.mobile.sdk.common.AdValue
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
+import com.google.android.libraries.ads.mobile.sdk.common.ResponseInfo
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
+import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdEventCallback
 import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdLoaderCallback
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -372,6 +377,127 @@ class NativeAdLogicTest {
         NativeAdPlacement.entries.forEach { placement ->
             assertEquals(NativeAdUiState.Idle, manager.adStateFor(placement).value)
         }
+    }
+
+    private class FakeAdClock(
+        var elapsedMs: Long = 1_000L,
+        var wallMs: Long = 1_700_000_000_000L,
+    ) : AdClock {
+        override fun elapsedRealtimeMs(): Long = elapsedMs
+        override fun wallTimeMs(): Long = wallMs
+    }
+
+    private class RecordingTelemetrySink : AdTelemetrySink {
+        val events = mutableListOf<Pair<String, Map<String, Any?>>>()
+        override fun logEvent(name: String, params: Map<String, Any?>) {
+            events += name to params
+        }
+    }
+
+    @Test
+    fun `disabled placement flag refuses request and globalKillSwitch destroys all slots`() {
+        val provider = eligibleProvider()
+        val bridge = FakeBridge()
+        val configProvider = StaticAdConfigProvider(AdEffectiveConfig(nativeCardListEnabled = false))
+        val clock = FakeAdClock()
+        val manager = NativeAdLoaderManager(
+            consentProvider = provider,
+            loaderBridge = bridge,
+            configProvider = configProvider,
+            exposureStore = InMemoryAdExposureStore(clock),
+            telemetryLogger = AdTelemetryLogger(NoOpAdTelemetrySink),
+            clock = clock,
+        )
+
+        manager.loadAd(NativeAdPlacement.CARD_LIST)
+        assertEquals(0, bridge.requestCount)
+        assertEquals(NativeAdUiState.Idle, manager.adStateFor(NativeAdPlacement.CARD_LIST).value)
+
+        manager.loadAd(NativeAdPlacement.MARKET)
+        bridge.callbacks.last().onNativeAdLoaded(mockNativeAd)
+        assertTrue(manager.adStateFor(NativeAdPlacement.MARKET).value is NativeAdUiState.Success)
+
+        configProvider.update(AdEffectiveConfig(globalKillSwitch = true))
+        manager.loadAd(NativeAdPlacement.PROFILE)
+        verify(exactly = 1) { mockNativeAd.destroy() }
+        assertEquals(NativeAdUiState.Idle, manager.adStateFor(NativeAdPlacement.MARKET).value)
+    }
+
+    @Test
+    fun `expired native ad destroys and reloads and logs deduped onAdPaid and external click`() {
+        val provider = eligibleProvider()
+        val bridge = FakeBridge()
+        val configProvider = StaticAdConfigProvider()
+        val clock = FakeAdClock()
+        val exposureStore = InMemoryAdExposureStore(clock)
+        val sink = RecordingTelemetrySink()
+        val manager = NativeAdLoaderManager(
+            consentProvider = provider,
+            loaderBridge = bridge,
+            configProvider = configProvider,
+            exposureStore = exposureStore,
+            telemetryLogger = AdTelemetryLogger(sink),
+            clock = clock,
+        )
+
+        val callbackSlot = slot<NativeAdEventCallback?>()
+        every { mockNativeAd.adEventCallback = captureNullable(callbackSlot) } returns Unit
+        val responseInfo = mockk<ResponseInfo>(relaxed = true) {
+            every { responseId } returns "native_resp_1"
+        }
+        every { mockNativeAd.getResponseInfo() } returns responseInfo
+
+        manager.loadAd(NativeAdPlacement.MARKET)
+        bridge.callbacks.last().onNativeAdLoaded(mockNativeAd)
+        assertEquals(1, bridge.requestCount)
+
+        // Verify onAdClicked marks external trip & onAdPaid dedups by responseId
+        callbackSlot.captured?.onAdClicked()
+        assertTrue(exposureStore.currentSnapshot().inExternalAdTrip)
+
+        val adValue = mockk<AdValue>(relaxed = true) {
+            every { valueMicros } returns 4_500L
+            every { currencyCode } returns "USD"
+        }
+        callbackSlot.captured?.onAdPaid(adValue)
+        callbackSlot.captured?.onAdPaid(adValue)
+        assertEquals(1, sink.events.count { it.first == "canlua_ad_paid" })
+
+        // Advance past 60 minutes (3_600_000ms) -> loadAd destroys expired ad and requests fresh one
+        clock.elapsedMs += 3_700_000L
+        clock.wallMs += 3_700_000L
+        manager.loadAd(NativeAdPlacement.MARKET)
+        verify(exactly = 1) { mockNativeAd.destroy() }
+        assertEquals(2, bridge.requestCount)
+
+        // Ensure reset
+        callbackSlot.captured?.onAdDismissedFullScreenContent()
+        assertFalse(exposureStore.currentSnapshot().inExternalAdTrip)
+    }
+
+    @Test
+    fun `reactive kill switch update destroys loaded ad immediately without needing reload`() {
+        val provider = eligibleProvider()
+        val bridge = FakeBridge()
+        val configProvider = StaticAdConfigProvider()
+        val clock = FakeAdClock()
+        val manager = NativeAdLoaderManager(
+            consentProvider = provider,
+            loaderBridge = bridge,
+            configProvider = configProvider,
+            exposureStore = InMemoryAdExposureStore(clock),
+            telemetryLogger = AdTelemetryLogger(NoOpAdTelemetrySink),
+            clock = clock,
+        )
+
+        manager.loadAd(NativeAdPlacement.MARKET)
+        bridge.callbacks.last().onNativeAdLoaded(mockNativeAd)
+        assertTrue(manager.adStateFor(NativeAdPlacement.MARKET).value is NativeAdUiState.Success)
+
+        configProvider.update(AdEffectiveConfig(globalKillSwitch = true))
+
+        verify(exactly = 1) { mockNativeAd.destroy() }
+        assertEquals(NativeAdUiState.Idle, manager.adStateFor(NativeAdPlacement.MARKET).value)
     }
 
     private fun loadError(): LoadAdError = mockk<LoadAdError>(relaxed = true) {

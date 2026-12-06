@@ -69,6 +69,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.giathinh.canlua.data.model.Card
 import com.giathinh.canlua.data.model.WeightEntry
+import com.giathinh.canlua.domain.CardError
 import com.giathinh.canlua.ui.component.CustomHeader
 import com.giathinh.canlua.ui.component.RiceVarietyDropdown
 import com.giathinh.canlua.ui.component.ThousandSeparatorOutputTransformation
@@ -83,11 +84,13 @@ import com.giathinh.canlua.ui.component.rememberHeaderHeights
 import com.giathinh.canlua.ui.feedback.LocalAppToast
 import com.giathinh.canlua.ui.motion.AppMotion
 import com.giathinh.canlua.ui.motion.LocalReducedMotion
+import com.giathinh.canlua.ui.motion.rememberDelayedLoading
 import com.giathinh.canlua.ui.navigation.navigateSingleTop
 import com.giathinh.canlua.ui.navigation.safePopBackStack
 import com.giathinh.canlua.ui.theme.AppColors
 import com.giathinh.canlua.ads.InterstitialTrigger
 import com.giathinh.canlua.ads.LocalInterstitialAdManager
+import com.giathinh.canlua.ui.viewmodel.CardDetailUiEvent
 import com.giathinh.canlua.ui.viewmodel.CardDetailViewModel
 import com.giathinh.canlua.ui.viewmodel.ProfileViewModel
 import androidx.compose.animation.Crossfade
@@ -161,7 +164,10 @@ fun CardDetailScreenContent(
     val scope = rememberCoroutineScope()
 
     val locationUpdatingMsg = stringResource(R.string.card_detail_updating_location)
+    val locationUpdatedMsg = stringResource(R.string.card_detail_location_updated_toast)
+    val locationFailedMsg = stringResource(R.string.card_detail_location_failed_toast)
     val locationDeniedMsg = stringResource(R.string.card_detail_location_denied)
+    val undoLabel = stringResource(R.string.action_undo)
     val callAppErrorMsg = stringResource(R.string.card_detail_call_app_error)
     val missingGpsMsg = stringResource(R.string.card_detail_missing_gps)
     val defaultFieldLabel = stringResource(R.string.card_detail_default_field_label)
@@ -185,7 +191,7 @@ fun CardDetailScreenContent(
     ) { granted ->
         if (granted.values.any { it }) {
             viewModel.refreshFieldLocation(cardId)
-            appToast.success(locationUpdatingMsg)
+            appToast.info(locationUpdatingMsg)
         } else {
             appToast.error(locationDeniedMsg)
         }
@@ -241,6 +247,86 @@ fun CardDetailScreenContent(
     var entryToEditIndex by remember { mutableIntStateOf(0) }
     var showAddPaymentDialog by remember { mutableStateOf(false) }
     var isExportingPdf by remember { mutableStateOf(false) }
+
+    val isMutating by viewModel.isMutating.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel, isTrader) {
+        viewModel.events.collect { event ->
+            when (event) {
+                CardDetailUiEvent.CardSaved -> {
+                    showEditDialog = false
+                    appToast.success(updateSuccessMsg)
+                }
+                is CardDetailUiEvent.PaymentAdded -> {
+                    showAddPaymentDialog = false
+                    appToast.success(
+                        resources.getString(
+                            R.string.card_detail_payment_recorded_toast,
+                            numberFormat.format(event.amount)
+                        )
+                    )
+                }
+                is CardDetailUiEvent.LockChanged -> {
+                    if (event.isLocked) {
+                        appToast.success(lockedSuccessMsg)
+                        interstitialAdManager?.recordMeaningfulTaskCompleted(
+                            taskKey = "card_locked:${event.cardId}:${System.currentTimeMillis() / 1000L}",
+                            role = if (isTrader) "TRADER" else "FARMER",
+                            taskType = "card_locked",
+                        )
+                        interstitialAdManager?.maybeShow(
+                            context = context,
+                            trigger = InterstitialTrigger.CARD_LOCKED_OR_COMPLETED,
+                            isTrader = isTrader,
+                            route = "card_detail",
+                        )
+                    } else {
+                        showUnlockConfirm = false
+                        appToast.success(unlockedSuccessMsg)
+                    }
+                }
+                is CardDetailUiEvent.BagUpdated -> {
+                    showEditEntryDialog = false
+                    entryToEdit = null
+                    appToast.success(
+                        resources.getString(
+                            R.string.card_detail_updated_bag_toast,
+                            event.bagIndex,
+                            numberFormat.format(event.weight)
+                        )
+                    )
+                }
+                is CardDetailUiEvent.BagDeleted -> {
+                    entryActionTarget = null
+                    appToast.undo(
+                        text = resources.getString(R.string.card_detail_deleted_bag, event.bagIndex),
+                        actionLabel = undoLabel,
+                        onAction = { viewModel.restoreWeightEntry(event.entry) }
+                    )
+                }
+                CardDetailUiEvent.BagRestored -> {
+                    appToast.success(updateSuccessMsg)
+                }
+                CardDetailUiEvent.LocationUpdated -> {
+                    appToast.success(locationUpdatedMsg)
+                }
+                CardDetailUiEvent.LocationFailed -> {
+                    appToast.error(locationFailedMsg)
+                }
+                is CardDetailUiEvent.MutationFailed -> {
+                    val errorMsg = when (val err = event.error) {
+                        CardError.Locked -> resources.getString(R.string.card_mutation_error_locked)
+                        CardError.StaleRevision, CardError.Conflict ->
+                            resources.getString(R.string.card_mutation_error_stale)
+                        CardError.SessionExpired -> resources.getString(R.string.card_mutation_error_session)
+                        is CardError.InvalidInput -> err.reason
+                        CardError.NotFound, null -> resources.getString(R.string.card_mutation_error_generic)
+                    }
+                    appToast.error(errorMsg)
+                }
+            }
+        }
+    }
 
     val loadedCard = currentCard
     if (!viewModelLoading && loadedCard == null) {
@@ -357,13 +443,14 @@ fun CardDetailScreenContent(
         )
 
         val reducedMotion = LocalReducedMotion.current
+        val showDelayedSkeleton = rememberDelayedLoading(isLoading && currentCard == null)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = paddingValues.calculateBottomPadding())
         ) {
             Crossfade(
-                targetState = isLoading && currentCard == null,
+                targetState = showDelayedSkeleton,
                 animationSpec = AppMotion.standardTween(AppMotion.DURATION_MEDIUM_MS, reducedMotion),
                 label = "card_detail_skeleton_fade"
             ) { showSkeleton ->
@@ -629,11 +716,9 @@ fun CardDetailScreenContent(
                 EditCardDialog(
                     card = card,
                     showLocationRationale = showLocationRationale,
-                    onDismiss = { showEditDialog = false },
+                    onDismiss = { if (!isMutating) showEditDialog = false },
                     onConfirm = { updatedCard ->
-                        viewModel.updateCard(updatedCard)
-                        showEditDialog = false
-                        appToast.success(updateSuccessMsg)
+                        if (!isMutating) viewModel.updateCard(updatedCard)
                     },
                     onLocationRationaleConfirm = {
                         showLocationRationale = false
@@ -664,13 +749,9 @@ fun CardDetailScreenContent(
                         entryActionTarget = null
                     },
                     onDelete = {
+                        if (isMutating) return@BagEntryActionSheet
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        viewModel.deleteWeightEntry(entry)
-                        entryActionTarget = null
-
-                        appToast.success(
-                            resources.getString(R.string.card_detail_deleted_bag, entryActionGlobalIndex)
-                        )
+                        viewModel.deleteWeightEntry(entry, entryActionGlobalIndex)
                     }
                 )
             }
@@ -681,21 +762,15 @@ fun CardDetailScreenContent(
                     entry = targetEntry,
                     bagIndex = entryToEditIndex,
                     onDismiss = {
-                        showEditEntryDialog = false
-                        entryToEdit = null
+                        if (!isMutating) {
+                            showEditEntryDialog = false
+                            entryToEdit = null
+                        }
                     },
                     onConfirm = { newWeight ->
+                        if (isMutating) return@EditWeightEntryDialog
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        viewModel.updateWeightEntry(targetEntry.copy(weight = newWeight))
-                        appToast.success(
-                            resources.getString(
-                                R.string.card_detail_updated_bag_toast,
-                                entryToEditIndex,
-                                numberFormat.format(newWeight)
-                            )
-                        )
-                        showEditEntryDialog = false
-                        entryToEdit = null
+                        viewModel.updateWeightEntry(targetEntry.copy(weight = newWeight), entryToEditIndex)
                     }
                 )
             }
@@ -704,17 +779,11 @@ fun CardDetailScreenContent(
                 AddPaymentDialog(
                     remainingAmount = card.remainingAmount,
                     numberFormat = numberFormat,
-                    onDismiss = { showAddPaymentDialog = false },
+                    onDismiss = { if (!isMutating) showAddPaymentDialog = false },
                     onConfirm = { amount, description ->
+                        if (isMutating) return@AddPaymentDialog
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.addPayment(card.id, amount, description)
-                        appToast.success(
-                            resources.getString(
-                                R.string.card_detail_payment_recorded_toast,
-                                numberFormat.format(amount)
-                            )
-                        )
-                        showAddPaymentDialog = false
                     }
                 )
             }
@@ -782,25 +851,19 @@ fun CardDetailScreenContent(
                     }
                 },
                 onToggleLock = {
-                    if (isLoading) return@CustomHeader
+                    if (isLoading || isMutating) return@CustomHeader
                     if (card.isLocked) {
                         showUnlockConfirm = true
                     } else {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.toggleCardLock(card.id)
-                        appToast.success(lockedSuccessMsg)
-                        interstitialAdManager?.maybeShow(
-                            context = context,
-                            trigger = InterstitialTrigger.CARD_LOCKED_OR_COMPLETED,
-                            isTrader = isTrader
-                        )
                     }
                 }
             )
 
             if (showUnlockConfirm) {
                 AlertDialog(
-                    onDismissRequest = { showUnlockConfirm = false },
+                    onDismissRequest = { if (!isMutating) showUnlockConfirm = false },
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -826,11 +889,10 @@ fun CardDetailScreenContent(
                     },
                     confirmButton = {
                         TextButton(
+                            enabled = !isMutating,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.toggleCardLock(card.id)
-                                appToast.success(unlockedSuccessMsg)
-                                showUnlockConfirm = false
                             },
                             colors = ButtonDefaults.textButtonColors(contentColor = AppColors.GoldDark)
                         ) {
