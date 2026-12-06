@@ -35,8 +35,8 @@
 
   <style>
     :root {
-      --bg: #F8FAF8;
-      --bg-subtle: #EFF5F0;
+      --bg: #FFFFFF;
+      --bg-subtle: #F6F7F6;
       --surface: #FFFFFF;
       --text: #141F16;
       --text-muted: #425446;
@@ -53,21 +53,6 @@
       --r-control: 10px;
       --r-panel: 16px;
       --z-header: 40;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #0E1510;
-        --bg-subtle: #141E17;
-        --surface: #18241C;
-        --text: #EAF2EC;
-        --text-muted: #A3B5A7;
-        --accent: #4CAF50;
-        --accent-hover: #66BB6A;
-        --accent-soft: rgba(76, 175, 80, 0.16);
-        --on-accent: #0B140D;
-        --border: rgba(234, 242, 236, 0.14);
-      }
     }
 
     :root[data-theme="dark"] {
@@ -1247,10 +1232,7 @@
       var themeIcon = document.getElementById('theme-icon');
 
       function isCurrentlyDark() {
-        var explicit = root.getAttribute('data-theme');
-        if (explicit === 'dark') return true;
-        if (explicit === 'light') return false;
-        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        return root.getAttribute('data-theme') === 'dark';
       }
 
       function syncThemeButton() {
