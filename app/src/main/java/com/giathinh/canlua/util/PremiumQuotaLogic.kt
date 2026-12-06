@@ -21,24 +21,84 @@ sealed interface RoleSwitchAccess {
 }
 
 /**
- * Logic pure cho Premium daily quota — extract khỏi `PremiumState` (vốn couple
- * với `Context` + `SharedPreferences`) để test được bằng JVM unit test, không
- * cần Robolectric.
- *
- * `PremiumState` gọi các function này rồi mới persist sang prefs.
+ * Per-account (`uid`) quota & Early Adopter snapshot synchronized between encrypted prefs and
+ * Firestore `profiles/{uid}` so clear-data cannot reset free limits and switching phones preserves
+ * Early Adopter status.
+ */
+data class AccountQuotaSnapshot(
+    val earlyAdopterGrantedAtMs: Long = 0L,
+    val dailyCreatedDate: String? = null,
+    val dailyCreatedCount: Int = 0,
+    val aiDailyDate: String? = null,
+    val aiDailyCount: Int = 0,
+    val roleSwitchCount: Int = 0,
+    val analyzedSeasons: Set<String> = emptySet(),
+)
+
+/**
+ * Pure logic for Premium entitlement & daily quotas — extracted from [PremiumState] so all
+ * expiry, permanent-plan, clock-rollback, merge, and rollover behaviors are JVM unit-testable.
  */
 object PremiumQuotaLogic {
 
     const val FREE_SEASON_AI_MAX_CARDS = 3
     const val FREE_SEASON_AI_LIMIT_PER_SEASON = 1
     const val FREE_ROLE_SWITCH_LIMIT = 1
+    const val LIFETIME_PLAN = "Lifetime"
+    const val MAX_SYNCED_SEASONS = 50
 
-    /**
-     * Đánh giá quyền chuyển đổi vai trò:
-     * - Premium -> `Unlimited`.
-     * - Free + chưa dùng hết lượt miễn phí -> `FreeRemaining`.
-     * - Free + đã dùng hết -> `PremiumLocked`.
-     */
+    fun isPermanentPlan(plan: String?, isEarlyAdopterApplied: Boolean): Boolean {
+        if (isEarlyAdopterApplied && plan == PremiumState.EARLY_ADOPTER_PLAN) return true
+        return plan.equals(LIFETIME_PLAN, ignoreCase = true)
+    }
+
+    @Suppress("LongParameterList", "ReturnCount")
+    fun evaluatePremiumActive(
+        isGuest: Boolean,
+        isDebugBuild: Boolean,
+        debugOverride: Boolean?,
+        storedIsPremium: Boolean,
+        plan: String?,
+        isEarlyAdopterApplied: Boolean,
+        lastVerifiedMs: Long,
+        nowMs: Long,
+        graceMs: Long,
+    ): Boolean {
+        if (isDebugBuild && debugOverride != null) return debugOverride
+        if (isGuest || !storedIsPremium) return false
+        if (lastVerifiedMs > 0L && nowMs < lastVerifiedMs) return false
+        if (isPermanentPlan(plan, isEarlyAdopterApplied)) return true
+        return lastVerifiedMs > 0L && (nowMs - lastVerifiedMs) <= graceMs
+    }
+
+    fun mergeAccountSnapshots(
+        local: AccountQuotaSnapshot,
+        cloud: AccountQuotaSnapshot,
+        todayKey: String,
+    ): AccountQuotaSnapshot {
+        val (localCreatedToday, _) = rolloverDailyCount(local.dailyCreatedDate, local.dailyCreatedCount, todayKey)
+        val (cloudCreatedToday, _) = rolloverDailyCount(cloud.dailyCreatedDate, cloud.dailyCreatedCount, todayKey)
+        val (localAiToday, _) = rolloverDailyCount(local.aiDailyDate, local.aiDailyCount, todayKey)
+        val (cloudAiToday, _) = rolloverDailyCount(cloud.aiDailyDate, cloud.aiDailyCount, todayKey)
+
+        val earliestEa = listOf(local.earlyAdopterGrantedAtMs, cloud.earlyAdopterGrantedAtMs)
+            .filter { it > 0L }
+            .minOrNull() ?: 0L
+
+        return AccountQuotaSnapshot(
+            earlyAdopterGrantedAtMs = earliestEa,
+            dailyCreatedDate = todayKey,
+            dailyCreatedCount = maxOf(localCreatedToday.coerceAtLeast(0), cloudCreatedToday.coerceAtLeast(0)),
+            aiDailyDate = todayKey,
+            aiDailyCount = maxOf(localAiToday.coerceAtLeast(0), cloudAiToday.coerceAtLeast(0)),
+            roleSwitchCount = maxOf(local.roleSwitchCount.coerceAtLeast(0), cloud.roleSwitchCount.coerceAtLeast(0)),
+            analyzedSeasons = (local.analyzedSeasons + cloud.analyzedSeasons)
+                .filter { it.isNotBlank() }
+                .take(MAX_SYNCED_SEASONS)
+                .toSet(),
+        )
+    }
+
     fun evaluateRoleSwitchAccess(
         isPremium: Boolean,
         usedSwitches: Int,
@@ -51,21 +111,8 @@ object PremiumQuotaLogic {
         else -> RoleSwitchAccess.PremiumLocked
     }
 
-    /**
-     * Chỉ tài khoản Premium mới được bật tự động đồng bộ nền.
-     */
     fun canEnableAutoSync(isPremium: Boolean): Boolean = isPremium
 
-    /**
-     * Đánh giá quyền phân tích mùa vụ bằng AI ở Tab Tôi:
-     * - Không có phiếu (`cardCount <= 0`) -> `NoData`.
-     * - Premium -> `FullAccess`.
-     * - Free + chọn "Tất cả" (`selectedSeason` blank) -> `Locked(ALL_SEASONS)`.
-     * - Free + chọn vụ cũ hơn vụ mới nhất -> `Locked(OLDER_SEASON)`.
-     * - Free + đã dùng hết lượt miễn phí trong vụ -> `Locked(SEASON_QUOTA_USED)`.
-     * - Free + vụ hiện tại có > 3 phiếu -> `FreeSamplePreview(3, cardCount)`.
-     * - Free + vụ hiện tại có 1..3 phiếu -> `FreeLatestSeason(cardCount)`.
-     */
     fun evaluateSeasonAiAccess(
         isPremium: Boolean,
         selectedSeason: String?,
@@ -86,9 +133,6 @@ object PremiumQuotaLogic {
         else -> SeasonAiAccess.FreeLatestSeason(cardCount)
     }
 
-    /**
-     * Tách phần mở đầu ngắn gọn của markdown AI để hiển thị teaser trước khi khóa mờ.
-     */
     fun splitPreviewMarkdown(
         markdown: String,
         maxPreviewLines: Int = 2,
@@ -115,12 +159,6 @@ object PremiumQuotaLogic {
         }
     }
 
-    /**
-     * Tính daily count mới khi rollover. Nếu `savedDate != todayKey` → ngày
-     * mới → reset về 0. Cùng ngày → giữ counter cũ.
-     *
-     * Trả về `Pair(newCount, dateToWrite)` để caller persist atomic.
-     */
     fun rolloverDailyCount(savedDate: String?, savedCount: Int, todayKey: String): Pair<Int, String> {
         return if (savedDate != todayKey) {
             0 to todayKey
@@ -129,10 +167,6 @@ object PremiumQuotaLogic {
         }
     }
 
-    /**
-     * Format ngày "yyyy-MM-dd" theo local timezone — khoá rollover.
-     * Dùng `Calendar` thay vì `LocalDate` để tránh phụ thuộc Java 8 desugar.
-     */
     fun todayKey(now: java.util.Calendar = java.util.Calendar.getInstance()): String {
         return "%04d-%02d-%02d".format(
             now.get(java.util.Calendar.YEAR),
@@ -141,11 +175,6 @@ object PremiumQuotaLogic {
         )
     }
 
-    /**
-     * User có vượt quota free không?
-     * Premium → luôn `false` (không bao giờ block).
-     * Free + đã đạt `FREE_CARDS_PER_DAY` → `true` → UI mở dialog upsell.
-     */
     fun hasReachedFreeQuota(currentCount: Int, isPremium: Boolean, maxPerDay: Int): Boolean {
         if (isPremium) return false
         return currentCount >= maxPerDay

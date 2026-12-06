@@ -1,29 +1,24 @@
 package com.giathinh.canlua.util
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+import com.giathinh.canlua.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Trạng thái Premium toàn cục — Offline-First.
+ * Per-account (`uid`) Offline-First Premium & Quota state manager.
  *
- * Lưu trữ:
- *  - SharedPreferences thường ("premium_prefs") cho lần đầu cài app.
- *  - Đọc trở lại ngay khi gọi `init(context)` để StateFlow không "flicker false".
- *
- * Grace period 30 ngày: nếu thiết bị offline quá 30 ngày kể từ `lastVerifiedAt`,
- * Premium sẽ tạm tắt (yêu cầu kết nối lại để xác thực). Khi không có mạng nhưng
- * còn trong grace, app vẫn tin user là Premium → nông dân/thương lái đi đồng được.
- *
- * Early Adopter: user cài app TRƯỚC `EARLY_ADOPTER_CUTOFF_MS` (2026-06-30 00:00:00 ICT)
- * sẽ được tự động nhận Premium vĩnh viễn — không giới hạn phiếu, không quảng cáo.
- * Bật/tắt feature qua Firebase Remote Config key `early_adopter_enabled`.
- *
- * Đây là mock client-side — phiên bản production sẽ verify Google Play
- * BillingClient + Firebase rule. Hiện tại flip cờ `isPremium` ngay sau "thanh toán"
- * để demo flow ẩn quảng cáo reactive.
+ * - Preferences are namespaced by Firebase `uid` (or `"anon"` when signed out) with a one-time
+ *   migration from legacy flat keys on the first authenticated user.
+ * - Permanent plans (`Early Adopter` and `Lifetime`) do NOT expire after 30 days offline, while
+ *   time-limited subscriptions retain the 30-day offline grace period + clock-rollback protection.
+ * - Cross-device quota & Early Adopter metadata syncs via [onSnapshotMutated] and
+ *   [mergeRemoteAccountSnapshot].
  */
+@Suppress("TooManyFunctions")
 object PremiumState {
 
     private const val PREFS = "premium_prefs"
@@ -31,55 +26,23 @@ object PremiumState {
     private const val KEY_LAST_VERIFIED = "last_verified_at"
     private const val KEY_PREMIUM_SINCE = "premium_since_ms"
     private const val KEY_PLAN = "premium_plan"
-
-    /**
-     * Counter chống gian lận: số phiếu user tạo HÔM NAY (theo `KEY_DAILY_DATE`).
-     * Chỉ tăng — xoá phiếu KHÔNG giảm counter → user không thể xoá bớt phiếu cũ
-     * để tạo phiếu mới khi vượt FREE_CARDS_PER_DAY.
-     *
-     * Reset tự động khi sang ngày mới (so với `KEY_DAILY_DATE` = "yyyy-MM-dd").
-     *
-     * Hardening sau: chuyển counter lên Firestore (server-side timestamp) để
-     * user clear app data cũng không reset được.
-     */
     private const val KEY_DAILY_COUNT = "daily_created_count"
     private const val KEY_DAILY_DATE = "daily_counter_date"
     private const val KEY_AI_DAILY_COUNT = "ai_daily_created_count"
     private const val KEY_AI_DAILY_DATE = "ai_daily_counter_date"
     private const val KEY_ANALYZED_SEASONS = "season_ai_analyzed_set"
     private const val KEY_ROLE_SWITCH_COUNT = "free_role_switch_count"
-
-    /** Key prefs để user không bị apply early adopter nhiều lần. */
     private const val KEY_EARLY_ADOPTER_APPLIED = "early_adopter_applied"
+    private const val KEY_LEGACY_MIGRATED = "legacy_flat_migrated_v1"
 
-    private const val GRACE_MS = 30L * 24L * 60L * 60L * 1000L // 30 ngày
+    private const val GRACE_MS = 30L * 24L * 60L * 60L * 1000L
 
-    /**
-     * Quota giới hạn cho user FREE — vượt quota mở dialog upsell Premium.
-     * Số chọn 3 phiếu/ngày = đủ cho nông dân nhỏ test app, đủ thấy giá trị
-     * Premium khi mùa vụ nhiều phiếu/ngày.
-     */
     const val FREE_CARDS_PER_DAY = 3
     const val FREE_AI_QUERIES_PER_DAY = 3
     const val PREMIUM_AI_QUERIES_PER_DAY = 100
-
-    /**
-     * Timestamp cutoff cho Early Adopter — cài app TRƯỚC ngày này = nhận Premium free.
-     * Mặc định: 2026-07-01 00:00:00 ICT (Indochina Time = UTC+7).
-     *
-     * Giá trị này bị override bởi Firebase Remote Config key
-     * `early_adopter_cutoff_ms` khi feature enabled.
-     *
-     * ĐỔI NGÀY NÀY khi muốn đóng early adopter:
-     *  - Set ngày release chính thức → user cài sau ngày đó không nhận.
-     *  - VD: muốn đóng ngày 2026-08-01 ICT → 1785526800000L
-     */
-    const val EARLY_ADOPTER_CUTOFF_MS = 1782838800000L // 2026-07-01 00:00:00 ICT
-
-    /** Plan name cho Early Adopter — hiển thị trên badge/profile. */
+    const val EARLY_ADOPTER_CUTOFF_MS = 1782838800000L
     const val EARLY_ADOPTER_PLAN = "Early Adopter"
 
-    /** Snapshot trạng thái Premium cho UI (badge, status card). */
     data class Info(
         val isActive: Boolean,
         val plan: String? = null,
@@ -94,27 +57,30 @@ object PremiumState {
     private val _info = MutableStateFlow(Info(isActive = false))
     val info: StateFlow<Info> = _info.asStateFlow()
 
-    /** Số phiếu đã tạo hôm nay (counter chỉ tăng, không trừ khi xoá). */
     private val _dailyCreated = MutableStateFlow(0)
     val dailyCreated: StateFlow<Int> = _dailyCreated.asStateFlow()
 
-    /** Số lượt chat AI hôm nay (counter chỉ tăng). */
     private val _dailyAiQueries = MutableStateFlow(0)
     val dailyAiQueries: StateFlow<Int> = _dailyAiQueries.asStateFlow()
 
-    /** Danh sách các mùa vụ user Free đã chạy phân tích AI ít nhất 1 lần. */
     private val _analyzedSeasons = MutableStateFlow<Set<String>>(emptySet())
     val analyzedSeasons: StateFlow<Set<String>> = _analyzedSeasons.asStateFlow()
 
-    /** Số lần user Free đã đổi vai trò (chỉ tăng, tối đa 1 lần miễn phí). */
     private val _roleSwitchCount = MutableStateFlow(0)
     val roleSwitchCount: StateFlow<Int> = _roleSwitchCount.asStateFlow()
 
-    // shortcut: androidx.security:security-crypto 1.1.0 deprecated MasterKeys & EncryptedSharedPreferences;
-    // keep existing encrypted prefs to preserve current users' local premium/early-adopter data, and migrate
-    // to DataStore + Tink/Android Keystore (with one-time legacy prefs migration) when wiring Play Billing.
+    private val _debugPremiumOverride = MutableStateFlow<Boolean?>(null)
+    val debugPremiumOverride: StateFlow<Boolean?> = _debugPremiumOverride.asStateFlow()
+
+    @Volatile
+    private var activeUid: String? = null
+
+    /** Callback wired by Application layer to persist account quota/EA snapshot to Firestore. */
+    @Volatile
+    var onSnapshotMutated: ((uid: String, snapshot: AccountQuotaSnapshot) -> Unit)? = null
+
     @Suppress("DEPRECATION")
-    private fun createEncryptedPrefs(appCtx: Context): android.content.SharedPreferences {
+    private fun createEncryptedPrefs(appCtx: Context): SharedPreferences {
         val masterKeyAlias = androidx.security.crypto.MasterKeys.getOrCreate(
             androidx.security.crypto.MasterKeys.AES256_GCM_SPEC
         )
@@ -127,194 +93,321 @@ object PremiumState {
         )
     }
 
-    /**
-     * Khởi tạo EncryptedSharedPreferences có cơ chế phục hồi file nếu Keystore bị lỗi.
-     */
-    private fun getEncryptedPrefs(context: Context): android.content.SharedPreferences {
+    @Suppress("TooGenericExceptionCaught")
+    private fun getEncryptedPrefs(context: Context): SharedPreferences {
         val appCtx = context.applicationContext
         val basePrefs = try {
             createEncryptedPrefs(appCtx)
-        } catch (e: Exception) {
-            // Clear the corrupted/unreadable preferences file on creation failure
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+        } catch (_: Exception) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     appCtx.deleteSharedPreferences(PREFS)
                 } else {
                     appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
                 }
-            } catch (clearEx: Exception) {
-                clearEx.printStackTrace()
             }
             try {
                 createEncryptedPrefs(appCtx)
-            } catch (fallbackEx: Exception) {
-                // Fallback to clear text if Encrypted SharedPreferences is completely broken on this device
+            } catch (_: Exception) {
                 appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             }
         }
         return SafeEncryptedSharedPreferences(basePrefs, appCtx, PREFS)
     }
 
+    private fun isValidRealUid(uid: String?): Boolean =
+        !uid.isNullOrBlank() && uid != "GUEST"
+
+    private fun scopedKey(baseKey: String, uid: String? = activeUid): String =
+        if (isValidRealUid(uid)) "uid_${uid}_$baseKey" else "anon_$baseKey"
+
+    private fun isGuestMode(context: Context): Boolean = context.applicationContext
+        .getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        .getBoolean("guest_mode", false)
+
+    private fun migrateLegacyFlatPrefsIfNeeded(prefs: SharedPreferences, uid: String) {
+        if (!isValidRealUid(uid) || prefs.getBoolean(KEY_LEGACY_MIGRATED, false)) return
+        val editor = prefs.edit().putBoolean(KEY_LEGACY_MIGRATED, true)
+        if (hasAnyLegacyFlatKey(prefs)) {
+            copyLegacyPremiumFields(prefs, editor, uid)
+            copyLegacyQuotaFields(prefs, editor, uid)
+            LEGACY_FLAT_KEYS.forEach { editor.remove(it) }
+        }
+        editor.apply()
+    }
+
+    private fun hasAnyLegacyFlatKey(prefs: SharedPreferences): Boolean =
+        LEGACY_FLAT_KEYS.any { prefs.contains(it) }
+
+    private fun copyLegacyPremiumFields(
+        prefs: SharedPreferences,
+        editor: SharedPreferences.Editor,
+        uid: String,
+    ) {
+        if (prefs.contains(scopedKey(KEY_IS_PREMIUM, uid))) return
+        editor.putBoolean(scopedKey(KEY_IS_PREMIUM, uid), prefs.getBoolean(KEY_IS_PREMIUM, false))
+        editor.putLong(scopedKey(KEY_LAST_VERIFIED, uid), prefs.getLong(KEY_LAST_VERIFIED, 0L))
+        editor.putLong(scopedKey(KEY_PREMIUM_SINCE, uid), prefs.getLong(KEY_PREMIUM_SINCE, 0L))
+        prefs.getString(KEY_PLAN, null)?.let { editor.putString(scopedKey(KEY_PLAN, uid), it) }
+        editor.putBoolean(
+            scopedKey(KEY_EARLY_ADOPTER_APPLIED, uid),
+            prefs.getBoolean(KEY_EARLY_ADOPTER_APPLIED, false),
+        )
+    }
+
+    private fun copyLegacyQuotaFields(
+        prefs: SharedPreferences,
+        editor: SharedPreferences.Editor,
+        uid: String,
+    ) {
+        if (!prefs.contains(scopedKey(KEY_DAILY_DATE, uid))) {
+            prefs.getString(KEY_DAILY_DATE, null)?.let { editor.putString(scopedKey(KEY_DAILY_DATE, uid), it) }
+            editor.putInt(scopedKey(KEY_DAILY_COUNT, uid), prefs.getInt(KEY_DAILY_COUNT, 0))
+        }
+        if (!prefs.contains(scopedKey(KEY_AI_DAILY_DATE, uid))) {
+            prefs.getString(KEY_AI_DAILY_DATE, null)?.let { editor.putString(scopedKey(KEY_AI_DAILY_DATE, uid), it) }
+            editor.putInt(scopedKey(KEY_AI_DAILY_COUNT, uid), prefs.getInt(KEY_AI_DAILY_COUNT, 0))
+        }
+        if (!prefs.contains(scopedKey(KEY_ROLE_SWITCH_COUNT, uid))) {
+            editor.putInt(scopedKey(KEY_ROLE_SWITCH_COUNT, uid), prefs.getInt(KEY_ROLE_SWITCH_COUNT, 0))
+        }
+        val legacySeasons = prefs.getStringSet(KEY_ANALYZED_SEASONS, null)
+        if (!legacySeasons.isNullOrEmpty() && !prefs.contains(scopedKey(KEY_ANALYZED_SEASONS, uid))) {
+            editor.putStringSet(scopedKey(KEY_ANALYZED_SEASONS, uid), HashSet(legacySeasons))
+        }
+    }
+
+    private val LEGACY_FLAT_KEYS = listOf(
+        KEY_IS_PREMIUM,
+        KEY_LAST_VERIFIED,
+        KEY_PREMIUM_SINCE,
+        KEY_PLAN,
+        KEY_DAILY_COUNT,
+        KEY_DAILY_DATE,
+        KEY_AI_DAILY_COUNT,
+        KEY_AI_DAILY_DATE,
+        KEY_ANALYZED_SEASONS,
+        KEY_ROLE_SWITCH_COUNT,
+        KEY_EARLY_ADOPTER_APPLIED,
+    )
+
+    fun init(context: Context, initialUid: String? = activeUid) {
+        activeUid = initialUid?.takeIf { isValidRealUid(it) }
+        val prefs = getEncryptedPrefs(context)
+        activeUid?.let { migrateLegacyFlatPrefsIfNeeded(prefs, it) }
+        reloadStateFromPrefs(context, prefs)
+    }
+
+    fun onAccountChanged(context: Context, uid: String?) {
+        val normalizedUid = uid?.takeIf { isValidRealUid(it) }
+        val prefs = getEncryptedPrefs(context)
+        activeUid = normalizedUid
+        if (normalizedUid != null) {
+            migrateLegacyFlatPrefsIfNeeded(prefs, normalizedUid)
+        }
+        reloadStateFromPrefs(context, prefs)
+    }
+
+    private fun reloadStateFromPrefs(context: Context, prefs: SharedPreferences) {
+        val isGuest = isGuestMode(context)
+        val stored = if (isGuest) false else prefs.getBoolean(scopedKey(KEY_IS_PREMIUM), false)
+        val lastVerified = prefs.getLong(scopedKey(KEY_LAST_VERIFIED), 0L)
+        val since = prefs.getLong(scopedKey(KEY_PREMIUM_SINCE), 0L)
+        val plan = if (isGuest) null else prefs.getString(scopedKey(KEY_PLAN), null)
+        val isEaApplied = !isGuest && prefs.getBoolean(scopedKey(KEY_EARLY_ADOPTER_APPLIED), false)
+        val now = System.currentTimeMillis()
+        val debugOverride = if (BuildConfig.DEBUG) _debugPremiumOverride.value else null
+
+        val active = PremiumQuotaLogic.evaluatePremiumActive(
+            isGuest = isGuest,
+            isDebugBuild = BuildConfig.DEBUG,
+            debugOverride = debugOverride,
+            storedIsPremium = stored,
+            plan = plan,
+            isEarlyAdopterApplied = isEaApplied,
+            lastVerifiedMs = lastVerified,
+            nowMs = now,
+            graceMs = GRACE_MS,
+        )
+
+        val effectivePlan = if (active && debugOverride == true && !stored) "Debug QA" else plan
+        _isPremium.value = active
+        _info.value = Info(
+            isActive = active,
+            plan = effectivePlan,
+            sinceMs = since,
+            lastVerifiedMs = lastVerified,
+            isEarlyAdopter = isEaApplied && plan == EARLY_ADOPTER_PLAN,
+        )
+        _dailyCreated.value = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_DAILY_DATE),
+            countKey = scopedKey(KEY_DAILY_COUNT),
+        )
+        _dailyAiQueries.value = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_AI_DAILY_DATE),
+            countKey = scopedKey(KEY_AI_DAILY_COUNT),
+        )
+        _analyzedSeasons.value = prefs.getStringSet(scopedKey(KEY_ANALYZED_SEASONS), emptySet())
+            ?.toSet()
+            ?: emptySet()
+        _roleSwitchCount.value = prefs.getInt(scopedKey(KEY_ROLE_SWITCH_COUNT), 0).coerceAtLeast(0)
+        AnalyticsHelper.setPremium(active, effectivePlan)
+    }
+
     /**
-     * Kiểm tra và apply Early Adopter Premium nếu thỏa điều kiện.
-     * Gọi 1 lần trong Application.onCreate() SAU khi PremiumState.init() đã chạy.
-     *
-     * @param firstInstallTimeMs thời điểm cài app (lấy từ PackageManager)
-     * @param earlyAdopterEnabled feature có đang bật không (từ Firebase Remote Config)
-     * @param remoteCutoffMs timestamp cutoff từ Remote Config (null = dùng default)
+     * Grants Early Adopter permanently when eligible and ALSO preserves existing Early Adopter
+     * holders even if Remote Config later disables `early_adopter_enabled` for new installs.
      */
+    @Suppress("ReturnCount")
     fun applyEarlyAdopterIfEligible(
         context: Context,
         firstInstallTimeMs: Long,
         earlyAdopterEnabled: Boolean = true,
         remoteCutoffMs: Long? = null
     ) {
-        // Feature bị tắt từ Remote Config → bỏ qua
-        if (!earlyAdopterEnabled) return
-
-        // CHECK GUEST MODE: Khách không được hưởng ưu đãi Early Adopter
-        val isGuest = context.applicationContext
-            .getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-            .getBoolean("guest_mode", false)
-        if (isGuest) return
-
+        if (isGuestMode(context)) return
+        val uid = activeUid?.takeIf { isValidRealUid(it) } ?: return
         val prefs = getEncryptedPrefs(context)
-        val cutoff = remoteCutoffMs ?: EARLY_ADOPTER_CUTOFF_MS
-        val alreadyPremium = prefs.getBoolean(KEY_IS_PREMIUM, false)
-        val isApplied = prefs.getBoolean(KEY_EARLY_ADOPTER_APPLIED, false)
+        val alreadyPremium = prefs.getBoolean(scopedKey(KEY_IS_PREMIUM, uid), false)
+        val isApplied = prefs.getBoolean(scopedKey(KEY_EARLY_ADOPTER_APPLIED, uid), false)
 
-        // Nếu thiết bị cài trước ngày cutoff
-        if (firstInstallTimeMs <= cutoff) {
-            // Nếu chưa Premium hoặc chưa lưu cờ đã apply → thực hiện apply/gia hạn
-            if (!alreadyPremium || !isApplied) {
+        if (isApplied) {
+            // Preserve existing Early Adopter forever regardless of Remote Config cutoff/toggle changes.
+            if (!alreadyPremium) {
                 val now = System.currentTimeMillis()
+                val since = prefs.getLong(scopedKey(KEY_PREMIUM_SINCE, uid), 0L).takeIf { it > 0L } ?: now
                 prefs.edit()
-                    .putBoolean(KEY_EARLY_ADOPTER_APPLIED, true)
-                    .putBoolean(KEY_IS_PREMIUM, true)
-                    .putLong(KEY_LAST_VERIFIED, now)
-                    .putLong(KEY_PREMIUM_SINCE, now)
-                    .putString(KEY_PLAN, EARLY_ADOPTER_PLAN)
+                    .putBoolean(scopedKey(KEY_IS_PREMIUM, uid), true)
+                    .putLong(scopedKey(KEY_LAST_VERIFIED, uid), now)
+                    .putLong(scopedKey(KEY_PREMIUM_SINCE, uid), since)
+                    .putString(scopedKey(KEY_PLAN, uid), EARLY_ADOPTER_PLAN)
                     .apply()
-
-                _isPremium.value = true
-                _info.value = Info(
-                    isActive = true,
-                    plan = EARLY_ADOPTER_PLAN,
-                    sinceMs = now,
-                    lastVerifiedMs = now,
-                    isEarlyAdopter = true
-                )
-
-                AnalyticsHelper.setPremium(true, EARLY_ADOPTER_PLAN)
             }
+            reloadStateFromPrefs(context, prefs)
+            return
         }
-    }
 
-    fun init(context: Context) {
-        val prefs = getEncryptedPrefs(context)
-        
-        // CHECK GUEST MODE: Khách không bao giờ được hưởng các đặc quyền Premium
-        val isGuest = context.applicationContext
-            .getSharedPreferences("app_settings", Context.MODE_PRIVATE)
-            .getBoolean("guest_mode", false)
-
-        val stored = if (isGuest) false else prefs.getBoolean(KEY_IS_PREMIUM, false)
-        val lastVerified = prefs.getLong(KEY_LAST_VERIFIED, 0L)
-        val since = prefs.getLong(KEY_PREMIUM_SINCE, 0L)
-        val plan = if (isGuest) null else prefs.getString(KEY_PLAN, null)
-        val isEarlyAdopterApplied = !isGuest && prefs.getBoolean(KEY_EARLY_ADOPTER_APPLIED, false)
-        val now = System.currentTimeMillis()
-        val withinGrace = lastVerified > 0L && now >= lastVerified && (now - lastVerified) <= GRACE_MS
-        val active = stored && withinGrace && !isGuest
-
-        _isPremium.value = active
-        _info.value = Info(
-            isActive = active,
-            plan = plan,
-            sinceMs = since,
-            lastVerifiedMs = lastVerified,
-            isEarlyAdopter = isEarlyAdopterApplied && plan == EARLY_ADOPTER_PLAN
-        )
-        // Sync counter — auto reset nếu hôm nay khác ngày lưu trong prefs.
-        _dailyCreated.value = readAndRolloverDailyCount(context)
-        _dailyAiQueries.value = readAndRolloverDailyAiCount(context)
-        _analyzedSeasons.value = prefs.getStringSet(KEY_ANALYZED_SEASONS, emptySet())
-            ?.toSet()
-            ?: emptySet()
-        _roleSwitchCount.value = prefs.getInt(KEY_ROLE_SWITCH_COUNT, 0).coerceAtLeast(0)
-    }
-
-    /**
-     * Đọc daily counter, auto reset về 0 nếu sang ngày mới.
-     * Idempotent — gọi nhiều lần trong cùng ngày trả cùng 1 số.
-     * Logic rollover được delegate sang [PremiumQuotaLogic] để testable.
-     */
-    private fun readAndRolloverDailyCount(context: Context): Int {
-        val prefs = getEncryptedPrefs(context)
-        val today = PremiumQuotaLogic.todayKey()
-        val savedDate = prefs.getString(KEY_DAILY_DATE, null)
-        val savedCount = prefs.getInt(KEY_DAILY_COUNT, 0)
-        val (newCount, newDate) = PremiumQuotaLogic.rolloverDailyCount(
-            savedDate = savedDate,
-            savedCount = savedCount,
-            todayKey = today
-        )
-        // Chỉ ghi prefs khi rollover thực sự đổi date (giảm IO).
-        if (savedDate != newDate) {
+        if (!earlyAdopterEnabled) return
+        val cutoff = remoteCutoffMs ?: EARLY_ADOPTER_CUTOFF_MS
+        if (firstInstallTimeMs <= cutoff) {
+            val now = System.currentTimeMillis()
+            val since = prefs.getLong(scopedKey(KEY_PREMIUM_SINCE, uid), 0L).takeIf { it > 0L } ?: now
             prefs.edit()
-                .putString(KEY_DAILY_DATE, newDate)
-                .putInt(KEY_DAILY_COUNT, newCount)
+                .putBoolean(scopedKey(KEY_EARLY_ADOPTER_APPLIED, uid), true)
+                .putBoolean(scopedKey(KEY_IS_PREMIUM, uid), true)
+                .putLong(scopedKey(KEY_LAST_VERIFIED, uid), now)
+                .putLong(scopedKey(KEY_PREMIUM_SINCE, uid), since)
+                .putString(scopedKey(KEY_PLAN, uid), EARLY_ADOPTER_PLAN)
                 .apply()
+            reloadStateFromPrefs(context, prefs)
+            notifySnapshotMutated(uid, prefs)
         }
-        return newCount
     }
 
-    /**
-     * Tăng counter lên 1 sau khi user tạo thành công 1 phiếu cân.
-     * Counter này chỉ tăng — xoá phiếu KHÔNG giảm. User không thể bypass quota
-     * bằng cách xoá bớt phiếu cũ rồi tạo lại.
-     *
-     * Trả về số mới sau khi tăng.
-     */
+    fun readAccountSnapshot(context: Context, uid: String? = activeUid): AccountQuotaSnapshot {
+        val targetUid = uid?.takeIf { isValidRealUid(it) } ?: activeUid
+        val prefs = getEncryptedPrefs(context)
+        return buildSnapshotFromPrefs(prefs, targetUid)
+    }
+
+    fun mergeRemoteAccountSnapshot(
+        context: Context,
+        uid: String,
+        cloud: AccountQuotaSnapshot,
+    ): AccountQuotaSnapshot {
+        if (!isValidRealUid(uid)) return cloud
+        val prefs = getEncryptedPrefs(context)
+        val local = buildSnapshotFromPrefs(prefs, uid)
+        val today = PremiumQuotaLogic.todayKey()
+        val merged = PremiumQuotaLogic.mergeAccountSnapshots(local, cloud, today)
+
+        val editor = prefs.edit()
+            .putString(scopedKey(KEY_DAILY_DATE, uid), merged.dailyCreatedDate)
+            .putInt(scopedKey(KEY_DAILY_COUNT, uid), merged.dailyCreatedCount)
+            .putString(scopedKey(KEY_AI_DAILY_DATE, uid), merged.aiDailyDate)
+            .putInt(scopedKey(KEY_AI_DAILY_COUNT, uid), merged.aiDailyCount)
+            .putInt(scopedKey(KEY_ROLE_SWITCH_COUNT, uid), merged.roleSwitchCount)
+            .putStringSet(scopedKey(KEY_ANALYZED_SEASONS, uid), HashSet(merged.analyzedSeasons))
+
+        if (merged.earlyAdopterGrantedAtMs > 0L) {
+            val now = System.currentTimeMillis()
+            editor.putBoolean(scopedKey(KEY_EARLY_ADOPTER_APPLIED, uid), true)
+            editor.putBoolean(scopedKey(KEY_IS_PREMIUM, uid), true)
+            editor.putLong(scopedKey(KEY_PREMIUM_SINCE, uid), merged.earlyAdopterGrantedAtMs)
+            editor.putLong(scopedKey(KEY_LAST_VERIFIED, uid), now)
+            editor.putString(scopedKey(KEY_PLAN, uid), EARLY_ADOPTER_PLAN)
+        }
+        editor.apply()
+
+        if (uid == activeUid) {
+            reloadStateFromPrefs(context, prefs)
+        }
+        return merged
+    }
+
+    fun refreshDailyQuotasIfNeeded(context: Context) {
+        val prefs = getEncryptedPrefs(context)
+        _dailyCreated.value = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_DAILY_DATE),
+            countKey = scopedKey(KEY_DAILY_COUNT),
+        )
+        _dailyAiQueries.value = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_AI_DAILY_DATE),
+            countKey = scopedKey(KEY_AI_DAILY_COUNT),
+        )
+    }
+
+    fun currentDailyCreatedCount(context: Context): Int {
+        val prefs = getEncryptedPrefs(context)
+        val count = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_DAILY_DATE),
+            countKey = scopedKey(KEY_DAILY_COUNT),
+        )
+        _dailyCreated.value = count
+        return count
+    }
+
+    fun currentDailyAiQueryCount(context: Context): Int {
+        val prefs = getEncryptedPrefs(context)
+        val count = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_AI_DAILY_DATE),
+            countKey = scopedKey(KEY_AI_DAILY_COUNT),
+        )
+        _dailyAiQueries.value = count
+        return count
+    }
+
     fun incrementDailyCreated(context: Context): Int {
-        // Rollover trước khi tăng — đảm bảo nếu đã qua 00:00 thì counter reset về 1.
-        val current = readAndRolloverDailyCount(context)
+        val prefs = getEncryptedPrefs(context)
+        val current = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_DAILY_DATE),
+            countKey = scopedKey(KEY_DAILY_COUNT),
+        )
         val next = current + 1
-        getEncryptedPrefs(context)
-            .edit()
-            .putInt(KEY_DAILY_COUNT, next)
-            .apply()
+        prefs.edit().putInt(scopedKey(KEY_DAILY_COUNT), next).apply()
         _dailyCreated.value = next
+        activeUid?.takeIf { isValidRealUid(it) }?.let { notifySnapshotMutated(it, prefs) }
         return next
     }
 
-    private fun readAndRolloverDailyAiCount(context: Context): Int {
-        val prefs = getEncryptedPrefs(context)
-        val today = PremiumQuotaLogic.todayKey()
-        val savedDate = prefs.getString(KEY_AI_DAILY_DATE, null)
-        val savedCount = prefs.getInt(KEY_AI_DAILY_COUNT, 0)
-        val (newCount, newDate) = PremiumQuotaLogic.rolloverDailyCount(
-            savedDate = savedDate,
-            savedCount = savedCount,
-            todayKey = today
-        )
-        if (savedDate != newDate) {
-            prefs.edit()
-                .putString(KEY_AI_DAILY_DATE, newDate)
-                .putInt(KEY_AI_DAILY_COUNT, newCount)
-                .apply()
-        }
-        return newCount
-    }
-
     fun incrementDailyAiCreated(context: Context): Int {
-        val current = readAndRolloverDailyAiCount(context)
+        val prefs = getEncryptedPrefs(context)
+        val current = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_AI_DAILY_DATE),
+            countKey = scopedKey(KEY_AI_DAILY_COUNT),
+        )
         val next = current + 1
-        getEncryptedPrefs(context)
-            .edit()
-            .putInt(KEY_AI_DAILY_COUNT, next)
-            .apply()
+        prefs.edit().putInt(scopedKey(KEY_AI_DAILY_COUNT), next).apply()
         _dailyAiQueries.value = next
+        activeUid?.takeIf { isValidRealUid(it) }?.let { notifySnapshotMutated(it, prefs) }
         return next
     }
 
@@ -324,67 +417,123 @@ object PremiumState {
     fun markSeasonAiAnalyzed(context: Context, season: String) {
         if (season.isBlank()) return
         val prefs = getEncryptedPrefs(context)
-        val existing = prefs.getStringSet(KEY_ANALYZED_SEASONS, emptySet()) ?: emptySet()
+        val key = scopedKey(KEY_ANALYZED_SEASONS)
+        val existing = prefs.getStringSet(key, emptySet()) ?: emptySet()
         val updated = HashSet(existing).apply { add(season) }
-        prefs.edit()
-            .putStringSet(KEY_ANALYZED_SEASONS, updated)
-            .apply()
+        prefs.edit().putStringSet(key, updated).apply()
         _analyzedSeasons.value = updated.toSet()
+        activeUid?.takeIf { isValidRealUid(it) }?.let { notifySnapshotMutated(it, prefs) }
     }
 
-    // shortcut: local EncryptedSharedPreferences role-switch counter; sync to Firestore profile
-    // when server-side billing/entitlements land.
     fun incrementRoleSwitchCount(context: Context): Int {
         val prefs = getEncryptedPrefs(context)
-        val next = prefs.getInt(KEY_ROLE_SWITCH_COUNT, 0).coerceAtLeast(0) + 1
-        prefs.edit().putInt(KEY_ROLE_SWITCH_COUNT, next).apply()
+        val key = scopedKey(KEY_ROLE_SWITCH_COUNT)
+        val next = prefs.getInt(key, 0).coerceAtLeast(0) + 1
+        prefs.edit().putInt(key, next).apply()
         _roleSwitchCount.value = next
+        activeUid?.takeIf { isValidRealUid(it) }?.let { notifySnapshotMutated(it, prefs) }
         return next
+    }
+
+    fun setDebugPremiumOverride(context: Context, override: Boolean?) {
+        if (!BuildConfig.DEBUG) return
+        _debugPremiumOverride.value = override
+        reloadStateFromPrefs(context, getEncryptedPrefs(context))
     }
 
     fun setPremium(context: Context, value: Boolean, plan: String? = null) {
         val prefs = getEncryptedPrefs(context)
         val now = System.currentTimeMillis()
-        // Giữ nguyên `since` cũ nếu user đã từng Premium — chỉ ghi lần đầu kích hoạt.
-        val existingSince = prefs.getLong(KEY_PREMIUM_SINCE, 0L)
+        val existingSince = prefs.getLong(scopedKey(KEY_PREMIUM_SINCE), 0L)
         val newSince = when {
             !value -> 0L
             existingSince > 0L -> existingSince
             else -> now
         }
         val editor = prefs.edit()
-            .putBoolean(KEY_IS_PREMIUM, value)
-            .putLong(KEY_LAST_VERIFIED, if (value) now else 0L)
-            .putLong(KEY_PREMIUM_SINCE, newSince)
-        if (plan != null) editor.putString(KEY_PLAN, plan)
+            .putBoolean(scopedKey(KEY_IS_PREMIUM), value)
+            .putLong(scopedKey(KEY_LAST_VERIFIED), if (value) now else 0L)
+            .putLong(scopedKey(KEY_PREMIUM_SINCE), newSince)
+        if (plan != null) editor.putString(scopedKey(KEY_PLAN), plan)
         editor.apply()
 
-        _isPremium.value = value
-        val finalPlan = if (value) plan ?: prefs.getString(KEY_PLAN, null) else null
-        val isEa = prefs.getBoolean(KEY_EARLY_ADOPTER_APPLIED, false) && finalPlan == EARLY_ADOPTER_PLAN
-        _info.value = Info(
-            isActive = value,
-            plan = finalPlan,
-            sinceMs = newSince,
-            lastVerifiedMs = if (value) now else 0L,
-            isEarlyAdopter = isEa
+        reloadStateFromPrefs(context, prefs)
+    }
+
+    private fun readAndRolloverCounter(
+        prefs: SharedPreferences,
+        dateKey: String,
+        countKey: String,
+    ): Int {
+        val today = PremiumQuotaLogic.todayKey()
+        val savedDate = prefs.getString(dateKey, null)
+        val savedCount = prefs.getInt(countKey, 0)
+        val (newCount, newDate) = PremiumQuotaLogic.rolloverDailyCount(
+            savedDate = savedDate,
+            savedCount = savedCount,
+            todayKey = today,
         )
-        // Telemetry: track Premium state change để segment analytics theo Free/Premium.
-        AnalyticsHelper.setPremium(value, finalPlan)
+        if (savedDate != newDate) {
+            prefs.edit()
+                .putString(dateKey, newDate)
+                .putInt(countKey, newCount)
+                .apply()
+        }
+        return newCount
+    }
+
+    private fun buildSnapshotFromPrefs(
+        prefs: SharedPreferences,
+        uid: String?,
+    ): AccountQuotaSnapshot {
+        val eaApplied = prefs.getBoolean(scopedKey(KEY_EARLY_ADOPTER_APPLIED, uid), false)
+        val eaSince = if (eaApplied) {
+            prefs.getLong(scopedKey(KEY_PREMIUM_SINCE, uid), 0L).coerceAtLeast(1L)
+        } else {
+            0L
+        }
+        val dailyCreatedCount = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_DAILY_DATE, uid),
+            countKey = scopedKey(KEY_DAILY_COUNT, uid),
+        )
+        val aiDailyCount = readAndRolloverCounter(
+            prefs = prefs,
+            dateKey = scopedKey(KEY_AI_DAILY_DATE, uid),
+            countKey = scopedKey(KEY_AI_DAILY_COUNT, uid),
+        )
+        val today = PremiumQuotaLogic.todayKey()
+        return AccountQuotaSnapshot(
+            earlyAdopterGrantedAtMs = eaSince,
+            dailyCreatedDate = today,
+            dailyCreatedCount = dailyCreatedCount,
+            aiDailyDate = today,
+            aiDailyCount = aiDailyCount,
+            roleSwitchCount = prefs.getInt(scopedKey(KEY_ROLE_SWITCH_COUNT, uid), 0).coerceAtLeast(0),
+            analyzedSeasons = prefs.getStringSet(scopedKey(KEY_ANALYZED_SEASONS, uid), emptySet())
+                ?.toSet()
+                ?: emptySet(),
+        )
+    }
+
+    private fun notifySnapshotMutated(uid: String, prefs: SharedPreferences) {
+        val callback = onSnapshotMutated ?: return
+        callback.invoke(uid, buildSnapshotFromPrefs(prefs, uid))
     }
 }
 
+@Suppress("TooGenericExceptionCaught")
 class SafeEncryptedSharedPreferences(
-    private val delegate: android.content.SharedPreferences,
+    private val delegate: SharedPreferences,
     private val context: Context,
     private val name: String
-) : android.content.SharedPreferences {
+) : SharedPreferences {
 
     private fun handleDecryptionError(e: Throwable) {
         e.printStackTrace()
         try {
             delegate.edit().clear().commit()
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 context.deleteSharedPreferences(name)
             }
         } catch (ex: Exception) {
@@ -464,15 +613,17 @@ class SafeEncryptedSharedPreferences(
         }
     }
 
-    override fun edit(): android.content.SharedPreferences.Editor {
-        return delegate.edit()
-    }
+    override fun edit(): SharedPreferences.Editor = delegate.edit()
 
-    override fun registerOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {
+    override fun registerOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener?
+    ) {
         delegate.registerOnSharedPreferenceChangeListener(listener)
     }
 
-    override fun unregisterOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {
+    override fun unregisterOnSharedPreferenceChangeListener(
+        listener: SharedPreferences.OnSharedPreferenceChangeListener?
+    ) {
         delegate.unregisterOnSharedPreferenceChangeListener(listener)
     }
 }

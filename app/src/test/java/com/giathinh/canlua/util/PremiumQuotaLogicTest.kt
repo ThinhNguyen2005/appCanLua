@@ -244,4 +244,144 @@ class PremiumQuotaLogicTest {
             )
         )
     }
+
+    // === evaluatePremiumActive & mergeAccountSnapshots ===
+
+    @Test
+    fun `evaluatePremiumActive keeps permanent Early Adopter and Lifetime active beyond 30-day grace`() {
+        val graceMs = 30L * 24L * 60L * 60L * 1000L
+        val verifiedAt = 1_700_000_000_000L
+        val after60Days = verifiedAt + 60L * 24L * 60L * 60L * 1000L
+
+        assertTrue(
+            PremiumQuotaLogic.evaluatePremiumActive(
+                isGuest = false,
+                isDebugBuild = false,
+                debugOverride = null,
+                storedIsPremium = true,
+                plan = PremiumState.EARLY_ADOPTER_PLAN,
+                isEarlyAdopterApplied = true,
+                lastVerifiedMs = verifiedAt,
+                nowMs = after60Days,
+                graceMs = graceMs
+            )
+        )
+        assertTrue(
+            PremiumQuotaLogic.evaluatePremiumActive(
+                isGuest = false,
+                isDebugBuild = false,
+                debugOverride = null,
+                storedIsPremium = true,
+                plan = PremiumQuotaLogic.LIFETIME_PLAN,
+                isEarlyAdopterApplied = false,
+                lastVerifiedMs = verifiedAt,
+                nowMs = after60Days,
+                graceMs = graceMs
+            )
+        )
+        // Time-limited subscription still expires after 30-day offline grace
+        assertFalse(
+            PremiumQuotaLogic.evaluatePremiumActive(
+                isGuest = false,
+                isDebugBuild = false,
+                debugOverride = null,
+                storedIsPremium = true,
+                plan = "Monthly",
+                isEarlyAdopterApplied = false,
+                lastVerifiedMs = verifiedAt,
+                nowMs = after60Days,
+                graceMs = graceMs
+            )
+        )
+        // Guest and clock rollback stay blocked even for permanent plans
+        assertFalse(
+            PremiumQuotaLogic.evaluatePremiumActive(
+                isGuest = true,
+                isDebugBuild = false,
+                debugOverride = null,
+                storedIsPremium = true,
+                plan = PremiumState.EARLY_ADOPTER_PLAN,
+                isEarlyAdopterApplied = true,
+                lastVerifiedMs = verifiedAt,
+                nowMs = after60Days,
+                graceMs = graceMs
+            )
+        )
+        assertFalse(
+            PremiumQuotaLogic.evaluatePremiumActive(
+                isGuest = false,
+                isDebugBuild = false,
+                debugOverride = null,
+                storedIsPremium = true,
+                plan = PremiumState.EARLY_ADOPTER_PLAN,
+                isEarlyAdopterApplied = true,
+                lastVerifiedMs = verifiedAt,
+                nowMs = verifiedAt - 1_000L,
+                graceMs = graceMs
+            )
+        )
+    }
+
+    @Test
+    fun `evaluatePremiumActive respects debugOverride only in debug builds`() {
+        assertTrue(
+            PremiumQuotaLogic.evaluatePremiumActive(
+                isGuest = true,
+                isDebugBuild = true,
+                debugOverride = true,
+                storedIsPremium = false,
+                plan = null,
+                isEarlyAdopterApplied = false,
+                lastVerifiedMs = 0L,
+                nowMs = 1_000L,
+                graceMs = 30_000L
+            )
+        )
+        assertFalse(
+            PremiumQuotaLogic.evaluatePremiumActive(
+                isGuest = false,
+                isDebugBuild = false,
+                debugOverride = true,
+                storedIsPremium = false,
+                plan = null,
+                isEarlyAdopterApplied = false,
+                lastVerifiedMs = 0L,
+                nowMs = 1_000L,
+                graceMs = 30_000L
+            )
+        )
+    }
+
+    @Test
+    fun `mergeAccountSnapshots restores Early Adopter and enforces monotonic daily and role quotas across devices`() {
+        val today = "2026-12-06"
+        val yesterday = "2026-12-05"
+        // Fresh device/clear-data local state vs cloud backup from earlier same day
+        val localCleared = AccountQuotaSnapshot(
+            earlyAdopterGrantedAtMs = 0L,
+            dailyCreatedDate = today,
+            dailyCreatedCount = 0,
+            aiDailyDate = today,
+            aiDailyCount = 0,
+            roleSwitchCount = 0,
+            analyzedSeasons = emptySet()
+        )
+        val cloudBackup = AccountQuotaSnapshot(
+            earlyAdopterGrantedAtMs = 1_780_000_000_000L,
+            dailyCreatedDate = today,
+            dailyCreatedCount = 3,
+            aiDailyDate = yesterday,
+            aiDailyCount = 3,
+            roleSwitchCount = 1,
+            analyzedSeasons = setOf("Đông Xuân 2026")
+        )
+
+        val merged = PremiumQuotaLogic.mergeAccountSnapshots(localCleared, cloudBackup, today)
+
+        assertEquals(1_780_000_000_000L, merged.earlyAdopterGrantedAtMs)
+        assertEquals(3, merged.dailyCreatedCount)
+        assertEquals(0, merged.aiDailyCount) // Yesterday AI counter rolled over cleanly
+        assertEquals(1, merged.roleSwitchCount)
+        assertEquals(setOf("Đông Xuân 2026"), merged.analyzedSeasons)
+    }
 }

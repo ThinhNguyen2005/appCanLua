@@ -196,6 +196,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.giathinh.canlua.util.PremiumState.refreshDailyQuotasIfNeeded(this)
         interstitialAdManager.onAppForegrounded()
     }
 
